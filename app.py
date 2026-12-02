@@ -1097,6 +1097,16 @@ def set_kampus(eng, nama, universitas, jurusan, kelas_semester=None, aktor="admi
             _audit(c, aktor, peran, "peserta.ubah_kampus", f"peserta:{nama}", {})
 
 
+def format_rekening(nomor):
+    """Tampilan nomor rekening dengan pola 3-3-9-1 (mis. 130-210-000554616-9). Hanya untuk tampilan: data di database tidak diubah.
+    Nomor yang tidak berjumlah 16 angka ditampilkan apa adanya (tidak dipaksa masuk pola)."""
+    teks = str(nomor or "").strip()
+    angka = re.sub(r"\D", "", teks)
+    if len(angka) == 16:
+        return f"{angka[:3]}-{angka[3:6]}-{angka[6:15]}-{angka[15]}"
+    return teks
+
+
 def validasi_rekening(teks):
     """Kembalikan (nomor_rapi, pesan_error). Boleh angka dan tanda hubung, mis. 130-210-000554616-9."""
     rapi = re.sub(r"\s+", "", teks or "")
@@ -3626,9 +3636,9 @@ def tabel_peserta(df):
             kol[3].markdown(f'<div class="tp-c">{esc(_kosong(r["divisi"]))}</div>', unsafe_allow_html=True)
             rek = r.get("no_rekening")
             if isinstance(rek, str) and rek.strip():
-                kol[4].markdown(f'<div class="tp-c">{esc(rek.strip())}</div>', unsafe_allow_html=True)
-            else:                                  # belum diisi: dibuat mencolok supaya langsung terlihat
-                kol[4].markdown('<div class="tp-c rek-kosong">Belum diisi</div>', unsafe_allow_html=True)
+                kol[4].markdown(f'<div class="tp-c">{esc(format_rekening(rek))}</div>', unsafe_allow_html=True)
+            else:                                  # belum diisi: garis mendatar berwarna merah supaya langsung terlihat
+                kol[4].markdown('<div class="tp-c rek-kosong">-</div>', unsafe_allow_html=True)
             buka = kol[5].button("›", key=f"profil_p_{no}", help=f"Profil {r['nama']}") or buka
             if buka:
                 st.session_state["profil_peserta"] = r["nama"]
@@ -3947,7 +3957,12 @@ def halaman_kelola_peserta(eng):
             opsi_divisi = list(DIVISI_GEDUNG.keys())
             divisi_lama = df.loc[df["nama"] == target, "divisi"].values[0]
             idx_default = opsi_divisi.index(divisi_lama) if divisi_lama in opsi_divisi else 0
-            divisi_baru = st.selectbox("Divisi", opsi_divisi, index=idx_default, key="divisi_baru", on_change=_senyap)
+            # key memuat nama peserta: tanpa itu Streamlit mengingat pilihan peserta sebelumnya dan mengabaikan `index`,
+            # sehingga divisi yang tampil bukan divisi peserta yang sedang dipilih.
+            divisi_baru = st.selectbox("Divisi", opsi_divisi, index=idx_default, key=f"divisi_baru_{target}", on_change=_senyap)
+            if divisi_lama not in opsi_divisi:
+                st.caption(f"⚠️ Divisi tersimpan untuk {target} ({_kosong(divisi_lama)}) tidak ada di daftar, jadi pilihan di atas bukan "
+                           "data aslinya. Pilih divisi yang benar lalu Simpan Divisi.")
             st.caption(f"Ditempatkan di: Gedung {DIVISI_GEDUNG[divisi_baru]}")
             if st.button("Simpan Divisi"):
                 try:
