@@ -95,3 +95,11 @@ hari yang sudah selesai + rata-rata harian x hari kerja tersisa. Saran anggaran 
 - **Keterangan tulisan di foto absen.** Foto yang tersimpan (masuk dan pulang) memuat tanggal-jam WITA dan alamat gedung di pojok kanan atas. Alamat diatur di `ALAMAT_FOTO` (`app.py`); saat ini Gedung A dan B memakai alamat yang sama, sesuaikan bila alamat Gedung B berbeda. Tulisan hanya ada pada foto yang disimpan, bukan pada tampilan kamera saat memotret, dan tidak ada pada foto lama.
 - Tampilan kartu Logbook di Beranda memakai gaya yang sudah ada tetapi belum diperiksa secara visual di layar ponsel; mohon dicek.
 - Model ML disimpan dengan joblib: versi scikit-learn saat memuat harus sama dengan saat melatih. `requirements.txt` menjaga itu.
+
+
+## 7. Migrasi skema dan `VERSI_SKEMA_DB` (penting bila mengubah tabel/kolom)
+
+Agar aplikasi yang baru hidup atau restart langsung siap (tidak menahan semua pengunjung dengan migrasi), `get_engine` hanya menjalankan
+`_migrasi` bila angka `VERSI_SKEMA_DB` di `app.py` berbeda dengan angka yang tercatat di database (tabel `skema_versi`, dibuat otomatis).
+**Setiap kali Anda menambah tabel, kolom, atau indeks, naikkan `VERSI_SKEMA_DB` (mis. 12 menjadi 13).** Tanpa itu perubahan skema tidak
+diterapkan ke database yang sudah ada. Deploy pertama setelah pembaruan ini menjalankan migrasi sekali seperti biasa, lalu mencatat versinya.

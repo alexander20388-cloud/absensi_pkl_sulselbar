@@ -78,9 +78,9 @@ def test_akurasi_gps_buruk_ditolak_tanpa_catatan_dan_tidak_mengubah_radius(eng_k
     peserta = A.get_peserta(eng_kosong, nama)
     senin = datetime(2026, 11, 2, 7, 0, tzinfo=A.WITA)
     lat, lon = A.GEDUNG_COORD[peserta["gedung"]]
-    h = A.proses_absen(eng_kosong, nama, peserta, "masuk", b"bukan-foto", lat, lon, akurasi=150.0, now=senin)
+    h = A.proses_absen(eng_kosong, nama, peserta, "masuk", b"bukan-foto", lat, lon, akurasi=250.0, now=senin)
     assert not h["ok"] and h["alasan"] == "akurasi"
     assert A.get_riwayat_peserta(eng_kosong, nama) == []                       # tidak ada catatan gagal_lokasi
-    h = A.proses_absen(eng_kosong, nama, peserta, "masuk", b"bukan-foto", lat, lon, akurasi=100.0, now=senin)
-    assert h.get("alasan") == "wajah"                                          # tepat 100 m lolos pemeriksaan akurasi, berhenti di foto
-    assert A.RADIUS_METER == 200 and A.MAKS_AKURASI_METER == 100
+    h = A.proses_absen(eng_kosong, nama, peserta, "masuk", b"bukan-foto", lat, lon, akurasi=200.0, now=senin)
+    assert h.get("alasan") == "wajah"                                          # tepat 200 m lolos pemeriksaan akurasi, berhenti di foto
+    assert A.RADIUS_METER == 300 and A.MAKS_AKURASI_METER == 200
