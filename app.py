@@ -3539,10 +3539,12 @@ CSS_PESERTA = """
 .st-key-tabel_peserta :is([data-testid="stColumn"], [data-testid="column"]):nth-child(2) { flex: 2.6 1 0 !important; }
 .st-key-tabel_peserta :is([data-testid="stColumn"], [data-testid="column"]):nth-child(3) { flex: 1.1 1 0 !important; }
 .st-key-tabel_peserta :is([data-testid="stColumn"], [data-testid="column"]):nth-child(4) { flex: 3 1 0 !important; }
+.st-key-tabel_peserta :is([data-testid="stColumn"], [data-testid="column"]):nth-child(5) { flex: 2.2 1 0 !important; }
 .st-key-tabel_peserta :is([data-testid="stColumn"], [data-testid="column"]):last-child { flex: 0 0 28px !important; }
 .tp-h { font-size: 10.5px; font-weight: 700; color: var(--muted); white-space: nowrap; text-transform: uppercase; letter-spacing: .3px; }
 .tp-h.tengah, .tp-c.tengah { text-align: center; }
 .tp-c { font-size: 12.5px; line-height: 1.3; color: var(--navy); overflow-wrap: anywhere; word-break: break-word; }
+.tp-c.rek-kosong { color: #c0392b; font-weight: 700; }
 /* nama (tombol): tampil seperti teks nama di tabel Rekap, bisa turun baris, tidak terpotong */
 .st-key-adminbody .st-key-tabel_peserta button[kind="tertiary"] {
   min-height: 0 !important; height: auto !important; padding: 0 !important; width: 100% !important; justify-content: flex-start !important;
@@ -3611,10 +3613,10 @@ def halaman_profil_peserta(df, nama):
 
 def tabel_peserta(df):
     """Tabel peserta bergaya tabel Rekap: teks membungkus (tidak terpotong), nama/tombol › membuka halaman profil."""
-    lebar = [0.55, 2.6, 1.1, 3, 0.4]
+    lebar = [0.55, 2.6, 1.1, 3, 2.2, 0.4]
     with st.container(key="tabel_peserta", height=min(440, 44 + 52 * len(df))):
         kepala = st.columns(lebar)
-        for i, (kol, teks) in enumerate(zip(kepala, ["No", "Nama", "Gedung", "Divisi", ""])):
+        for i, (kol, teks) in enumerate(zip(kepala, ["No", "Nama", "Gedung", "Divisi", "No. Rekening", ""])):
             kol.markdown(f'<div class="tp-h">{teks}</div>', unsafe_allow_html=True)
         for no, r in enumerate(df.to_dict("records"), start=1):
             kol = st.columns(lebar, vertical_alignment="center")
@@ -3622,7 +3624,12 @@ def tabel_peserta(df):
             buka = kol[1].button(str(r["nama"]), key=f"profil_{no}", type="tertiary")
             kol[2].markdown(f'<div class="tp-c">{esc(_kosong(r["gedung"]))}</div>', unsafe_allow_html=True)
             kol[3].markdown(f'<div class="tp-c">{esc(_kosong(r["divisi"]))}</div>', unsafe_allow_html=True)
-            buka = kol[4].button("›", key=f"profil_p_{no}", help=f"Profil {r['nama']}") or buka
+            rek = r.get("no_rekening")
+            if isinstance(rek, str) and rek.strip():
+                kol[4].markdown(f'<div class="tp-c">{esc(rek.strip())}</div>', unsafe_allow_html=True)
+            else:                                  # belum diisi: dibuat mencolok supaya langsung terlihat
+                kol[4].markdown('<div class="tp-c rek-kosong">Belum diisi</div>', unsafe_allow_html=True)
+            buka = kol[5].button("›", key=f"profil_p_{no}", help=f"Profil {r['nama']}") or buka
             if buka:
                 st.session_state["profil_peserta"] = r["nama"]
                 st.rerun()
