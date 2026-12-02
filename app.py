@@ -61,6 +61,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.engine import URL
 from sqlalchemy.exc import IntegrityError, OperationalError, SQLAlchemyError
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 from streamlit_js_eval import get_geolocation, streamlit_js_eval
 
 import proyek
@@ -632,7 +633,7 @@ def get_engine(versi_skema=12):
     url = url_database()
     sementara = False
     if url:
-        eng = create_engine(url, pool_pre_ping=False, pool_recycle=300, pool_size=10, max_overflow=20, pool_timeout=60, connect_args={"connect_timeout": 10})   # gagal cepat (10 dtk) bila database tidak menjawab, bukan loading tanpa akhir
+        eng = create_engine(url, pool_pre_ping=False, pool_recycle=300, pool_size=10, max_overflow=20, pool_timeout=10, connect_args={"connect_timeout": 10})   # gagal cepat (10 dtk) bila database tidak menjawab, bukan loading tanpa akhir
     else:
         # nama file baru (v2) supaya tidak bentrok dengan database versi lama
         path = "absensi_pkl_v2.db"
@@ -781,6 +782,8 @@ def coba_ulang(fn):
 
 def pesan_db(e):
     """Pesan error DB yang bisa dibaca (khusus admin; error asli Streamlit disembunyikan)."""
+    if isinstance(e, PoolTimeout):
+        return "Semua koneksi sedang dipakai. Silakan menunggu beberapa saat, lalu coba lagi."
     asal = getattr(e, "orig", e)
     teks = f"{type(asal).__name__}: {asal}"
     if "readonly" in teks.lower():
@@ -7290,17 +7293,22 @@ def main():
             components.html(sesi.js_hapus(), height=0)
         elif st.session_state.get("_sesi_simpan"):
             components.html(sesi.js_simpan(st.session_state.pop("_sesi_simpan")), height=0)
-
+          
     peran = st.session_state.get("peran")
     nama = st.session_state.get("nama_login")
-    if peran == "user" and nama:
-        halaman_peserta(eng, nama)
-    elif peran == "pembimbing" and nama and not pkl:
-        halaman_pembimbing(eng, nama)
-    elif peran == "admin" and st.session_state.get("admin_ok") and not pkl:
-        halaman_admin(eng)
-    else:
-        halaman_login(eng, hanya_peserta=pkl)
+    try:
+        if peran == "user" and nama:
+            halaman_peserta(eng, nama)
+        elif peran == "pembimbing" and nama and not pkl:
+            halaman_pembimbing(eng, nama)
+        elif peran == "admin" and st.session_state.get("admin_ok") and not pkl:
+            halaman_admin(eng)
+        else:
+            halaman_login(eng, hanya_peserta=pkl)
+    except PoolTimeout:
+        logging.getLogger("absensi").warning("Antrean koneksi database penuh (pool_timeout)")
+        st.warning("Semua koneksi sedang dipakai. Silakan menunggu beberapa saat, lalu muat ulang halaman.")
+        st.stop()
     if st.session_state.get("_debug"):
         tampilkan_debug(eng, t_mulai)
 
