@@ -628,12 +628,52 @@ def _migrasi(eng):
     eng.indeks_unik_ok = _pasang_indeks(eng)
 
 
+# Naikkan angka ini SETIAP kali skema database berubah (tabel/kolom/indeks baru di metadata atau di _migrasi). Selama angka di database
+# sama dengan angka ini, get_engine melewati _migrasi (puluhan kueri + UPDATE ke seluruh tabel absensi) sehingga aplikasi yang baru
+# hidup/restart langsung siap melayani. Tanpa menaikkan angka, perubahan skema TIDAK akan diterapkan ke database yang sudah ada.
+VERSI_SKEMA_DB = 12
+
+
+def _versi_skema_tercatat(eng):
+    """Angka versi skema yang tersimpan di database, atau None bila belum ada / tidak terbaca (maka migrasi penuh dijalankan)."""
+    try:
+        with eng.connect() as c:
+            return c.execute(text("SELECT versi FROM skema_versi WHERE id = 1")).scalar()
+    except SQLAlchemyError:
+        return None
+
+
+def _catat_versi_skema(eng, versi):
+    """Simpan angka versi skema. Gagal mencatat tidak boleh menggagalkan aplikasi: akibatnya hanya migrasi jalan lagi saat restart."""
+    try:
+        with eng.begin() as c:
+            c.execute(text("CREATE TABLE IF NOT EXISTS skema_versi (id INTEGER PRIMARY KEY, versi INTEGER NOT NULL)"))
+            c.execute(text("DELETE FROM skema_versi WHERE id = 1"))
+            c.execute(text("INSERT INTO skema_versi (id, versi) VALUES (1, :v)"), {"v": int(versi)})
+    except SQLAlchemyError:
+        pass
+
+
+def _migrasi_jika_perlu(eng, versi):
+    """Jalankan _migrasi hanya bila versi skema di database berbeda dengan `versi`. Versi dicatat HANYA bila indeks unik
+    terpasang; kalau belum (mis. masih ada data ganda lama), migrasi tetap diulang tiap aplikasi hidup seperti dulu."""
+    if _versi_skema_tercatat(eng) == versi:
+        eng.indeks_unik_ok = True
+        return
+    _migrasi(eng)
+    if getattr(eng, "indeks_unik_ok", False):
+        _catat_versi_skema(eng, versi)
+
+
 @st.cache_resource
-def get_engine(versi_skema=12):
+def get_engine(versi_skema=VERSI_SKEMA_DB):
     url = url_database()
     sementara = False
     if url:
-        eng = create_engine(url, pool_pre_ping=False, pool_recycle=300, pool_size=10, max_overflow=20, pool_timeout=10, connect_args={"connect_timeout": 10})   # gagal cepat (10 dtk) bila database tidak menjawab, bukan loading tanpa akhir
+        # Kolam koneksi: 10 + 20 (maks. 30 koneksi). pool_timeout 10 dtk: kalau semua koneksi terpakai, sesi yang menunggu mendapat
+        # pesan yang jelas (lihat PoolTimeout di main), bukan menggantung berlama-lama.
+        eng = create_engine(url, pool_pre_ping=False, pool_recycle=300, pool_size=10, max_overflow=20, pool_timeout=10,
+                            connect_args={"connect_timeout": 10})   # gagal cepat (10 dtk) bila database tidak menjawab, bukan loading tanpa akhir
     else:
         # nama file baru (v2) supaya tidak bentrok dengan database versi lama
         path = "absensi_pkl_v2.db"
@@ -649,7 +689,7 @@ def get_engine(versi_skema=12):
             f"sqlite:///{path}",
             connect_args={"check_same_thread": False, "timeout": 15},
         )
-    _migrasi(eng)           # sudah memanggil metadata.create_all
+    _migrasi_jika_perlu(eng, versi_skema)     # _migrasi (sudah memanggil metadata.create_all) hanya bila versi skema berubah
     eng.db_sementara = sementara
     event.listen(eng, "before_cursor_execute", _dbg_sebelum)
     event.listen(eng, "after_cursor_execute", _dbg_sesudah)
@@ -1800,21 +1840,18 @@ def periksa_wajah(data: bytes):
             Mi = cv2.invertAffineTransform(M)
         else:
             gray = gray0
-        per_pendeteksi = [
-            [tuple(int(v) for v in f) for f in c.detectMultiScale(gray, 1.1, 5, minSize=(min_sisi, min_sisi))]
-            for c in kaskade
-        ]
-        kandidat = [f for daftar in per_pendeteksi for f in daftar]
-        for x, y, w, h in kandidat:
-            cx, cy = x + w / 2, y + h / 2
-            if sudut:
-                cx, cy = Mi @ np.array([cx, cy, 1.0])
-            dx, dy = (cx - lebar / 2) / (ow / 2), (cy - tinggi / 2) / (oh / 2)
-            jarak, rasio = dx * dx + dy * dy, w / ow
-            if jarak <= BATAS_POSISI_WAJAH and RASIO_WAJAH_MIN <= rasio <= RASIO_WAJAH_MAX:
-                return True, "ok"                    # ada wajah yang pas di dalam bingkai
-            if terdekat is None or jarak < terdekat[0]:
-                terdekat = (jarak, rasio)
+        for c in kaskade:                            # pendeteksi dijalankan satu per satu: berhenti begitu ada wajah yang pas (hemat CPU)
+            kandidat = [tuple(int(v) for v in f) for f in c.detectMultiScale(gray, 1.1, 5, minSize=(min_sisi, min_sisi))]
+            for x, y, w, h in kandidat:
+                cx, cy = x + w / 2, y + h / 2
+                if sudut:
+                    cx, cy = Mi @ np.array([cx, cy, 1.0])
+                dx, dy = (cx - lebar / 2) / (ow / 2), (cy - tinggi / 2) / (oh / 2)
+                jarak, rasio = dx * dx + dy * dy, w / ow
+                if jarak <= BATAS_POSISI_WAJAH and RASIO_WAJAH_MIN <= rasio <= RASIO_WAJAH_MAX:
+                    return True, "ok"                # ada wajah yang pas di dalam bingkai
+                if terdekat is None or jarak < terdekat[0]:
+                    terdekat = (jarak, rasio)
 
     if terdekat is None:
         return False, ("Wajah tidak terdeteksi. Hadap lurus ke kamera, pastikan cahaya cukup dan tidak membelakangi sumber cahaya, "
@@ -6688,6 +6725,25 @@ def _sesi_baca_token():
         return ""
 
 
+JEDA_TUNGGU_TOKEN = 8      # detik: batas menunggu komponen JavaScript membaca token di perangkat
+
+
+def _pasang_batas_tunggu_token():
+    """Layar putih penahan di atas dulu menunggu balasan komponen tanpa batas: bila komponen lambat atau gagal dimuat (mis. saat server
+    sibuk atau WebView bermasalah), peserta melihat loading selamanya. Fragmen ini memeriksa tiap 2 detik; lewat JEDA_TUNGGU_TOKEN
+    detik, pemeriksaan token dianggap selesai dan form login ditampilkan (peserta tinggal masuk dengan PIN)."""
+    try:
+        @st.fragment(run_every=2)
+        def _batas():
+            mulai = st.session_state.get("_sesi_tunggu_mulai")
+            if mulai is not None and _waktu.monotonic() - mulai >= JEDA_TUNGGU_TOKEN:
+                st.session_state["_sesi_dicek"] = True
+                st.rerun()
+        _batas()
+    except Exception:                       # tanpa fragmen perilakunya sama seperti sebelumnya (hanya tanpa batas waktu)
+        pass
+
+
 def _sesi_pulihkan(eng, token):
     """Masuk otomatis bila token dari perangkat sah. Hanya peserta."""
     if st.session_state.get("_sesi_dicek"):
@@ -6697,7 +6753,9 @@ def _sesi_pulihkan(eng, token):
         # layar putih tetap menutup supaya form login tidak sempat terlihat lalu pindah sendiri ke beranda.
         token = streamlit_js_eval(js_expressions=sesi.JS_BACA, key="sesi_baca")
         if token is None:                   # belum membalas: JANGAN tampilkan form login dulu (nanti pindah sendiri ke beranda = berkedip)
+            st.session_state.setdefault("_sesi_tunggu_mulai", _waktu.monotonic())
             st.markdown('<span class="sesi-tunggu"></span>', unsafe_allow_html=True)    # menahan layar putih (lihat CSS .sesi-tunggu)
+            _pasang_batas_tunggu_token()
             st.stop()
     st.session_state["_sesi_dicek"] = True
     if not token:
@@ -7293,7 +7351,7 @@ def main():
             components.html(sesi.js_hapus(), height=0)
         elif st.session_state.get("_sesi_simpan"):
             components.html(sesi.js_simpan(st.session_state.pop("_sesi_simpan")), height=0)
-          
+
     peran = st.session_state.get("peran")
     nama = st.session_state.get("nama_login")
     try:
