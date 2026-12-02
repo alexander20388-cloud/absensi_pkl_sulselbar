@@ -78,8 +78,8 @@ GEDUNG_COORD = {
     "DUM": (-5.151640, 119.414201),  # (latitude, longitude)
 }
 
-RADIUS_METER = 200  # toleransi jarak dari titik gedung (meter)
-MAKS_AKURASI_METER = 100  # absen ditolak bila ketelitian GPS perangkat lebih buruk dari ini (BUKAN toleransi jarak; itu RADIUS_METER)
+RADIUS_METER = 300  # toleransi jarak dari titik gedung (meter)
+MAKS_AKURASI_METER = 200  # absen ditolak bila ketelitian GPS perangkat lebih buruk dari ini (BUKAN toleransi jarak; itu RADIUS_METER)
 
 # Pembatasan percobaan login: setelah MAKS_GAGAL_LOGIN kali salah berturut-turut (dalam jendela KUNCI_LOGIN_MENIT menit),
 # akun/peran itu dikunci selama KUNCI_LOGIN_MENIT menit.
