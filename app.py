@@ -2325,6 +2325,8 @@ html, body { height: auto !important; min-height: 100%; overflow-x: hidden; over
 .st-key-pagebody [data-testid="stCameraInputWebcamStyledBox"] { position: relative; }
 /* pratinjau kamera dicerminkan seperti kamera depan HP. Hanya tampilan: foto yang dikirim ke server tetap tidak dibalik. */
 .st-key-pagebody [data-testid="stCameraInputWebcamStyledBox"] video { transform: scaleX(-1); }
+.st-key-pagebody [data-testid="stCameraInput"] img { transform: scaleX(-1); }
+.st-key-pagebody [data-testid="stCameraInput"] img { transform: scaleX(-1); }
 .st-key-pagebody [data-testid="stCameraInputWebcamStyledBox"]::after {
   content: ""; position: absolute; inset: 11% 19%; pointer-events: none; z-index: 2;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 78 100'%3E%3Cellipse cx='39' cy='50' rx='37' ry='48' fill='none' stroke='black' stroke-opacity='0.35' stroke-width='3.6'/%3E%3Cellipse cx='39' cy='50' rx='37' ry='48' fill='none' stroke='white' stroke-width='1.8' stroke-dasharray='6 4'/%3E%3Ccircle cx='28' cy='42' r='1.8' fill='white' fill-opacity='0.8'/%3E%3Ccircle cx='50' cy='42' r='1.8' fill='white' fill-opacity='0.8'/%3E%3Cpath d='M39 46 L37 56 L41 56' fill='none' stroke='white' stroke-opacity='0.7' stroke-width='1.2'/%3E%3Cpath d='M30 66 Q39 72 48 66' fill='none' stroke='white' stroke-opacity='0.8' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
