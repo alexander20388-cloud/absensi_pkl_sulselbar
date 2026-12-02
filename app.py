@@ -627,12 +627,15 @@ def _migrasi(eng):
     eng.indeks_unik_ok = _pasang_indeks(eng)
 
 
+
 @st.cache_resource
 def get_engine(versi_skema=12):
     url = url_database()
     sementara = False
     if url:
-        eng = create_engine(url, pool_pre_ping=False, pool_recycle=300, connect_args={"connect_timeout": 10})   # gagal cepat (10 dtk) bila database tidak menjawab, bukan loading tanpa akhir
+        eng = create_engine(url, pool_pre_ping=False, pool_recycle=300,
+                            pool_size=10, max_overflow=20, pool_timeout=60,
+                            connect_args={"connect_timeout": 10})   # gagal cepat (10 dtk) bila database tidak menjawab, bukan loading tanpa akhir   # gagal cepat (10 dtk) bila database tidak menjawab, bukan loading tanpa akhir
     else:
         # nama file baru (v2) supaya tidak bentrok dengan database versi lama
         path = "absensi_pkl_v2.db"
