@@ -4431,10 +4431,27 @@ def _skrip_rekap_senyap():
     function bersih() { h.classList.remove('rk-senyap'); h.classList.remove('rk-diam'); }
     if (kena || tutup) {
       h.classList.add('rk-senyap');
-      if (tutup) { h.classList.add('rk-diam'); } else { h.classList.remove('rk-diam'); }
+      if (tutup || (panah(e) && d.querySelector('[role="listbox"]'))) { h.classList.add('rk-diam'); } else { h.classList.remove('rk-diam'); }
       tm = setTimeout(bersih, kena ? 4000 : 2500);
     } else { bersih(); }
   }
+  // Panah bawah pada pilihan Hari: saat daftar terbuka, menekannya harus MENUTUP daftar. Bawaannya daftar menutup saat tombol ditekan lalu
+  // terbuka lagi saat klik selesai (tampak berkedip), jadi klik itu ditelan bila daftar sudah terbuka ketika tombol ditekan.
+  var terbukaSaatTekan = false;
+  function panah(e) {
+    var t = e.target, c = t && t.closest && t.closest('.st-key-rekap_hari');
+    if (!c) { return false; }
+    var svg = t.closest('svg'), semua = c.querySelectorAll('svg');
+    return !!svg && semua.length > 0 && svg === semua[semua.length - 1];
+  }
+  d.addEventListener('pointerdown', function (e) { terbukaSaatTekan = panah(e) && !!d.querySelector('[role="listbox"]'); }, true);
+  d.addEventListener('click', function (e) {
+    if (terbukaSaatTekan && panah(e)) {
+      terbukaSaatTekan = false;
+      e.stopPropagation(); e.preventDefault();
+      if (d.activeElement && d.activeElement.blur) { d.activeElement.blur(); }
+    }
+  }, true);
   d.addEventListener('pointerdown', tandai, true);
   d.addEventListener('keydown', tandai, true);
 })();
