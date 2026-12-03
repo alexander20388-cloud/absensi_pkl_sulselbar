@@ -4154,6 +4154,11 @@ CSS_REKAP = """
 .rk-h { font-size: 10.5px; font-weight: 700; color: var(--muted); text-align: center; white-space: nowrap; }
 .rk-h.kiri { text-align: left; }
 .rk-h.rk-wrap { white-space: normal; line-height: 1.15; }          /* "Tidak Hadir" boleh turun ke dua baris di layar sempit */
+/* pilihan Hari: tanpa kotak biru dan tanda x, tampil sebagai teks "1, 3, 5" (hapus pilihan lewat daftar) */
+.st-key-rekap_hari :is([data-tag], [data-baseweb="tag"]) { background: transparent !important; border: 0 !important; padding: 0 !important; margin: 0 4px 0 0 !important; min-height: 0 !important; color: inherit !important; box-shadow: none !important; }
+.st-key-rekap_hari :is([data-tag], [data-baseweb="tag"]) span { color: inherit !important; max-width: none !important; padding: 0 !important; margin: 0 !important; background: transparent !important; }
+.st-key-rekap_hari :is([data-tag], [data-baseweb="tag"]) :is(button, svg, [role="presentation"]) { display: none !important; }
+.st-key-rekap_hari :is([data-tag], [data-baseweb="tag"]):has(~ :is([data-tag], [data-baseweb="tag"]))::after { content: ","; }
 .rk-n { font-size: 12.5px; font-weight: 600; color: var(--navy); line-height: 1.2; white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
 .rk-v { font-size: 12.5px; color: var(--navy); text-align: center; white-space: nowrap; }
 .rk-sub { font-size: 12px; color: var(--muted); }
@@ -4389,19 +4394,14 @@ def _rekap_per_hari(eng, tahun, bulan, tanggal):
     """Rekap untuk tanggal (angka 1-31) yang dipilih admin pada bulan dan tahun terpilih; satu atau beberapa hari."""
     hari = [date(tahun, bulan, t) for t in sorted(tanggal)]
     awal, akhir = hari[0], hari[-1]
-    label = tgl_indonesia(awal) if len(hari) == 1 else ", ".join(str(d.day) for d in hari) + f" {BULAN_ID[bulan - 1]} {tahun}"
     df = get_absensi_tanggal(eng, awal, akhir)
     harian = rekap_harian(df, set(list_peserta(eng)["nama"]), periode_pkl(eng), hari)
-    libur = [d for d in hari if hari_libur(d)]
-    if libur:
-        st.caption(f"{len(libur)} tanggal libur tidak ditampilkan (Sabtu/Minggu, libur nasional, cuti bersama): "
-                   + ", ".join(d.strftime("%d/%m") for d in libur) + ".")
     if harian.empty:
         st.info("Tidak ada hari kerja di tanggal yang dipilih.")
         return
     cacah = harian["Status"].value_counts()
     st.markdown(
-        f'<div class="db-judul"><div class="db-judul-t">Rekap Harian</div><div class="db-judul-s">{esc(label)}</div></div>'
+        f'<div class="db-judul"><div class="db-judul-t">Rekap Harian</div></div>'
         '<div class="db-grid">' + "".join(
             f'<div class="db-k {kelas}"><div class="db-k-n">{n}</div><div class="db-k-t">{t}</div></div>' for kelas, n, t in (
                 ("db-izin", int(cacah.get("Hadir", 0) + cacah.get("Terlambat", 0)), "Hadir"),
@@ -4770,10 +4770,10 @@ def halaman_rekap(eng):
         _panel_tinjau_pulang_awal(eng)
         hari_ini = datetime.now(WITA).date()
         c1, c2, c3 = st.columns(3)
-        bulan = c1.selectbox("Bulan", list(range(1, 13)), index=hari_ini.month - 1, format_func=lambda m: BULAN_ID[m - 1], key="rekap_bulan")
-        tahun = c2.number_input("Tahun", value=hari_ini.year, step=1, key="rekap_tahun")
+        bulan = c1.selectbox("Bulan", list(range(1, 13)), index=hari_ini.month - 1, format_func=lambda m: BULAN_ID[m - 1], key="rekap_bulan", on_change=_senyap)
+        tahun = c2.number_input("Tahun", value=hari_ini.year, step=1, key="rekap_tahun", on_change=_senyap)
         jml_hari = calendar.monthrange(int(tahun), int(bulan))[1]
-        pilih_hari = c3.multiselect("Hari", list(range(1, jml_hari + 1)), key="rekap_hari", placeholder="Semua",
+        pilih_hari = c3.multiselect("Hari", list(range(1, jml_hari + 1)), key="rekap_hari", placeholder="Semua", on_change=_senyap,
                                     help="Kosongkan untuk rekap sebulan penuh. Pilih satu atau beberapa tanggal untuk rekap per hari.")
         pilih_hari = [t for t in pilih_hari if t <= jml_hari]
         if pilih_hari:
