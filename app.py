@@ -2194,6 +2194,7 @@ html:has([data-testid="stApp"][data-test-script-state="running"]):has([data-test
 /* Pilihan Bulan/Tahun/Hari di Rekap: layar putih juga TIDAK muncul selama fokus ada di salah satunya. Penanda .tanpa-loading baru tiba setelah server
    mulai menjawab, sehingga tanpa aturan ini layar putih sempat berkedip lebih dulu (terlihat saat jaringan/server lambat). */
 html:has([data-testid="stApp"][data-test-script-state="running"]):has(:is(.st-key-rekap_bulan, .st-key-rekap_tahun, .st-key-rekap_hari):focus-within)::after { opacity: 0 !important; pointer-events: none !important; }
+html.rk-senyap:has([data-testid="stApp"][data-test-script-state="running"])::after { opacity: 0 !important; pointer-events: none !important; }   /* kelas dipasang skrip _skrip_rekap_senyap saat Bulan/Tahun/Hari disentuh */
 [data-testid="stElementContainer"]:has(.tanpa-loading, .tl-slot, .sesi-tunggu) { position: absolute !important; width: 0; height: 0; margin: 0; overflow: hidden; }
 /* iframe tinggi 0 (pembaca/penulis token login di sesi.py, skrip pembantu) jangan memakan ruang: tanpa ini muncul garis/pita kosong di atas halaman
    saat aplikasi dibuka. Kontainernya dikeluarkan dari alur tata letak (bukan display:none, supaya skrip di dalamnya tetap jalan). */
@@ -4160,7 +4161,10 @@ CSS_REKAP = """
 /* pilihan Hari: tanpa kotak biru dan tanda x, tampil sebagai teks "1, 3, 5" (hapus pilihan lewat daftar) */
 .st-key-rekap_hari :is([data-tag], [data-baseweb="tag"]) { background: transparent !important; border: 0 !important; padding: 0 !important; margin: 0 4px 0 0 !important; min-height: 0 !important; color: inherit !important; box-shadow: none !important; }
 .st-key-rekap_hari :is([data-tag], [data-baseweb="tag"]) span { color: inherit !important; max-width: none !important; padding: 0 !important; margin: 0 !important; background: transparent !important; }
-.st-key-rekap_hari :is([data-tag], [data-baseweb="tag"]) :is(button, svg, [role="presentation"]) { display: none !important; }
+.st-key-rekap_hari :is([data-tag], [data-baseweb="tag"]) :is(svg, [role="presentation"]) { display: none !important; }
+/* tanda x disembunyikan, tapi tombol hapusnya menutupi angkanya (tak terlihat): klik angka di kotak = batal memilih tanggal itu */
+.st-key-rekap_hari :is([data-tag], [data-baseweb="tag"]) { position: relative; cursor: pointer; }
+.st-key-rekap_hari :is([data-tag], [data-baseweb="tag"]) button { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; opacity: 0 !important; margin: 0 !important; padding: 0 !important; cursor: pointer; }
 .st-key-rekap_hari :is([data-tag], [data-baseweb="tag"]):has(~ :is([data-tag], [data-baseweb="tag"]))::after { content: ","; }
 .rk-n { font-size: 12.5px; font-weight: 600; color: var(--navy); line-height: 1.2; white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
 .rk-v { font-size: 12.5px; color: var(--navy); text-align: center; white-space: nowrap; }
@@ -4391,6 +4395,42 @@ def _excel_harian(harian):
     detail = harian.drop(columns=["_tgl"]).copy()
     detail["Uang makan"] = detail["Uang makan"].astype(int)
     return excel_bytes(ringkas_harian(harian), detail)
+
+
+def _ubah_hari_rekap():
+    """on_change pilihan Hari: opsi '-' (paling atas) mengosongkan pilihan, yaitu kembali ke rekap sebulan penuh."""
+    st.session_state["_senyap"] = True
+    if "-" in (st.session_state.get("rekap_hari") or []):
+        st.session_state["rekap_hari"] = []
+
+
+def _skrip_rekap_senyap():
+    """Skrip kecil (iframe tinggi 0) yang memberi kelas 'rk-senyap' pada <html> begitu pengguna menyentuh pilihan Bulan/Tahun/Hari (atau daftar
+    pilihannya), SEBELUM server dipanggil, sehingga layar loading putih tidak sempat muncul. Menyentuh bagian lain halaman mencabut kelas itu.
+    Terpasang sekali per jendela dan hanya bekerja selama pilihan Rekap ada di halaman."""
+    components.html(
+        """<script>
+(function () {
+  var w = window.parent, d;
+  try { d = w.document; } catch (e) { return; }
+  if (w.__rkSenyap) { return; }
+  w.__rkSenyap = true;
+  var tm;
+  function tandai(e) {
+    var h = d.documentElement;
+    if (!d.querySelector('.st-key-rekap_hari')) { h.classList.remove('rk-senyap'); return; }
+    var t = e.target;
+    var kena = t && t.closest && t.closest('.st-key-rekap_bulan, .st-key-rekap_tahun, .st-key-rekap_hari, [data-baseweb="popover"], [role="listbox"]');
+    clearTimeout(tm);
+    if (kena) { h.classList.add('rk-senyap'); tm = setTimeout(function () { h.classList.remove('rk-senyap'); }, 4000); }
+    else { h.classList.remove('rk-senyap'); }
+  }
+  d.addEventListener('pointerdown', tandai, true);
+  d.addEventListener('keydown', tandai, true);
+})();
+</script>""",
+        height=0,
+    )
 
 
 def _rekap_per_hari(eng, tahun, bulan, tanggal):
@@ -4764,6 +4804,7 @@ def halaman_rekap(eng):
     if not admin_login():
         return
     st.markdown(CSS_DASHBOARD + CSS_REKAP, unsafe_allow_html=True)
+    _skrip_rekap_senyap()
     try:
         det = st.session_state.get("rekap_detail")
         if det:
@@ -4776,9 +4817,10 @@ def halaman_rekap(eng):
         bulan = c1.selectbox("Bulan", list(range(1, 13)), index=hari_ini.month - 1, format_func=lambda m: BULAN_ID[m - 1], key="rekap_bulan", on_change=_senyap)
         tahun = c2.number_input("Tahun", value=hari_ini.year, step=1, key="rekap_tahun", on_change=_senyap)
         jml_hari = calendar.monthrange(int(tahun), int(bulan))[1]
-        pilih_hari = c3.multiselect("Hari", list(range(1, jml_hari + 1)), key="rekap_hari", placeholder="-", select_all=False, on_change=_senyap,
+        pilih_hari = c3.multiselect("Hari", ["-"] + list(range(1, jml_hari + 1)), key="rekap_hari", placeholder="-", select_all=False,
+                                    on_change=_ubah_hari_rekap,
                                     help="Kosongkan untuk rekap sebulan penuh. Pilih satu atau beberapa tanggal untuk rekap per hari.")
-        pilih_hari = [t for t in pilih_hari if t <= jml_hari]
+        pilih_hari = [t for t in pilih_hari if t != "-" and t <= jml_hari]
         if pilih_hari:
             _rekap_per_hari(eng, int(tahun), int(bulan), pilih_hari)
             return
