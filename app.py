@@ -2195,6 +2195,7 @@ html:has([data-testid="stApp"][data-test-script-state="running"]):has([data-test
    mulai menjawab, sehingga tanpa aturan ini layar putih sempat berkedip lebih dulu (terlihat saat jaringan/server lambat). */
 html:has([data-testid="stApp"][data-test-script-state="running"]):has(:is(.st-key-rekap_bulan, .st-key-rekap_tahun, .st-key-rekap_hari):focus-within)::after { opacity: 0 !important; pointer-events: none !important; }
 html.rk-senyap:has([data-testid="stApp"][data-test-script-state="running"])::after { opacity: 0 !important; pointer-events: none !important; }   /* kelas dipasang skrip _skrip_rekap_senyap saat Bulan/Tahun/Hari disentuh */
+html.rk-diam:has([data-testid="stApp"])::before { opacity: 0 !important; transition: none !important; }   /* menutup daftar tanpa memilih: bilah kemajuan juga disembunyikan */
 [data-testid="stElementContainer"]:has(.tanpa-loading, .tl-slot, .sesi-tunggu) { position: absolute !important; width: 0; height: 0; margin: 0; overflow: hidden; }
 /* iframe tinggi 0 (pembaca/penulis token login di sesi.py, skrip pembantu) jangan memakan ruang: tanpa ini muncul garis/pita kosong di atas halaman
    saat aplikasi dibuka. Kontainernya dikeluarkan dari alur tata letak (bukan display:none, supaya skrip di dalamnya tetap jalan). */
@@ -4399,7 +4400,6 @@ def _excel_harian(harian):
 
 def _ubah_hari_rekap():
     """on_change pilihan Hari: opsi '-' (paling atas) mengosongkan pilihan, yaitu kembali ke rekap sebulan penuh."""
-    st.session_state["_senyap"] = True
     if "-" in (st.session_state.get("rekap_hari") or []):
         st.session_state["rekap_hari"] = []
 
@@ -4416,14 +4416,24 @@ def _skrip_rekap_senyap():
   if (w.__rkSenyap) { return; }
   w.__rkSenyap = true;
   var tm;
+  var PILIHAN = '.st-key-rekap_bulan, .st-key-rekap_tahun, .st-key-rekap_hari';
   function tandai(e) {
     var h = d.documentElement;
-    if (!d.querySelector('.st-key-rekap_hari')) { h.classList.remove('rk-senyap'); return; }
+    if (!d.querySelector('.st-key-rekap_hari')) { h.classList.remove('rk-senyap'); h.classList.remove('rk-diam'); return; }
     var t = e.target;
-    var kena = t && t.closest && t.closest('.st-key-rekap_bulan, .st-key-rekap_tahun, .st-key-rekap_hari, [data-baseweb="popover"], [role="listbox"]');
+    var kena = t && t.closest && t.closest(PILIHAN + ', [data-baseweb="popover"], [role="listbox"]');
+    var a = d.activeElement;
+    // Klik di luar saat pilihan masih terbuka/aktif: Streamlit mengirim ulang nilai yang sama (tanpa perubahan) dan menjalankan ulang halaman.
+    // Itu tetap tanpa layar putih, kecuali yang diklik tombol/tautan (aksi nyata).
+    var tutup = !kena && ((a && a.closest && a.closest(PILIHAN)) || d.querySelector('[data-baseweb="popover"] [role="listbox"]'))
+      && !(t && t.closest && t.closest('button, a, label, [role="button"]'));
     clearTimeout(tm);
-    if (kena) { h.classList.add('rk-senyap'); tm = setTimeout(function () { h.classList.remove('rk-senyap'); }, 4000); }
-    else { h.classList.remove('rk-senyap'); }
+    function bersih() { h.classList.remove('rk-senyap'); h.classList.remove('rk-diam'); }
+    if (kena || tutup) {
+      h.classList.add('rk-senyap');
+      if (tutup) { h.classList.add('rk-diam'); } else { h.classList.remove('rk-diam'); }
+      tm = setTimeout(bersih, kena ? 4000 : 2500);
+    } else { bersih(); }
   }
   d.addEventListener('pointerdown', tandai, true);
   d.addEventListener('keydown', tandai, true);
@@ -4812,10 +4822,21 @@ def halaman_rekap(eng):
             return
 
         _panel_tinjau_pulang_awal(eng)
+    except SQLAlchemyError as e:
+        st.error(pesan_db(e))
+        return
+    _isi_rekap(eng)
+
+
+@st.fragment
+def _isi_rekap(eng):
+    """Pilihan Bulan/Tahun/Hari dan semua tampilan di bawahnya. Sebuah fragmen: mengubah pilihan (atau menutup daftar Hari, yang oleh Streamlit
+    tetap dikirim ulang walau nilainya sama) hanya menjalankan ulang bagian ini, tidak seluruh halaman (panel pulang awal, menu, dst.)."""
+    try:
         hari_ini = datetime.now(WITA).date()
         c1, c2, c3 = st.columns(3)
-        bulan = c1.selectbox("Bulan", list(range(1, 13)), index=hari_ini.month - 1, format_func=lambda m: BULAN_ID[m - 1], key="rekap_bulan", on_change=_senyap)
-        tahun = c2.number_input("Tahun", value=hari_ini.year, step=1, key="rekap_tahun", on_change=_senyap)
+        bulan = c1.selectbox("Bulan", list(range(1, 13)), index=hari_ini.month - 1, format_func=lambda m: BULAN_ID[m - 1], key="rekap_bulan")
+        tahun = c2.number_input("Tahun", value=hari_ini.year, step=1, key="rekap_tahun")
         jml_hari = calendar.monthrange(int(tahun), int(bulan))[1]
         pilih_hari = c3.multiselect("Hari", ["-"] + list(range(1, jml_hari + 1)), key="rekap_hari", placeholder="-", select_all=False,
                                     on_change=_ubah_hari_rekap,
