@@ -2191,6 +2191,9 @@ html:has([role="dialog"] .pop-foto:not(.siap))::after { opacity: 1; pointer-even
 /* Halaman yang memasang penanda .tanpa-loading (fungsi tanpa_loading()) TIDAK ditutup layar putih saat berinteraksi di dalamnya (kamera, lokasi,
    tombol, filter). Penanda harus segar (bukan elemen lama/stale): saat pindah KELUAR dari halaman itu, penanda lamanya stale sehingga layar putih tetap muncul. */
 html:has([data-testid="stApp"][data-test-script-state="running"]):has([data-testid="stElementContainer"]:not([data-stale="true"]) .tanpa-loading)::after { opacity: 0 !important; pointer-events: none !important; }
+/* Pilihan Bulan/Tahun/Hari di Rekap: layar putih juga TIDAK muncul selama fokus ada di salah satunya. Penanda .tanpa-loading baru tiba setelah server
+   mulai menjawab, sehingga tanpa aturan ini layar putih sempat berkedip lebih dulu (terlihat saat jaringan/server lambat). */
+html:has([data-testid="stApp"][data-test-script-state="running"]):has(:is(.st-key-rekap_bulan, .st-key-rekap_tahun, .st-key-rekap_hari):focus-within)::after { opacity: 0 !important; pointer-events: none !important; }
 [data-testid="stElementContainer"]:has(.tanpa-loading, .tl-slot, .sesi-tunggu) { position: absolute !important; width: 0; height: 0; margin: 0; overflow: hidden; }
 /* iframe tinggi 0 (pembaca/penulis token login di sesi.py, skrip pembantu) jangan memakan ruang: tanpa ini muncul garis/pita kosong di atas halaman
    saat aplikasi dibuka. Kontainernya dikeluarkan dari alur tata letak (bukan display:none, supaya skrip di dalamnya tetap jalan). */
@@ -4773,7 +4776,7 @@ def halaman_rekap(eng):
         bulan = c1.selectbox("Bulan", list(range(1, 13)), index=hari_ini.month - 1, format_func=lambda m: BULAN_ID[m - 1], key="rekap_bulan", on_change=_senyap)
         tahun = c2.number_input("Tahun", value=hari_ini.year, step=1, key="rekap_tahun", on_change=_senyap)
         jml_hari = calendar.monthrange(int(tahun), int(bulan))[1]
-        pilih_hari = c3.multiselect("Hari", list(range(1, jml_hari + 1)), key="rekap_hari", placeholder="Semua", on_change=_senyap,
+        pilih_hari = c3.multiselect("Hari", list(range(1, jml_hari + 1)), key="rekap_hari", placeholder="-", select_all=False, on_change=_senyap,
                                     help="Kosongkan untuk rekap sebulan penuh. Pilih satu atau beberapa tanggal untuk rekap per hari.")
         pilih_hari = [t for t in pilih_hari if t <= jml_hari]
         if pilih_hari:
