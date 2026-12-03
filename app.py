@@ -23,6 +23,7 @@ Jalanin lokal:   streamlit run app.py
 """
 
 import base64
+import calendar
 import hashlib
 import hmac
 import io
@@ -4307,7 +4308,6 @@ def rekap_peserta_bulan(eng, df, tahun, bulan, sekarang=None):
 
 
 KOLOM_HARIAN = ["_tgl", "Tanggal", "Nama", "Status", "Absen masuk", "Absen pulang", "Jarak (m)", "Keterangan", "Uang makan"]
-MAKS_HARI_REKAP = 31
 
 
 def rekap_harian(df, terdaftar, periode, hari, sekarang=None):
@@ -4385,22 +4385,11 @@ def _excel_harian(harian):
     return excel_bytes(ringkas_harian(harian), detail)
 
 
-def _rekap_per_hari(eng):
-    """Rekap untuk satu tanggal atau rentang tanggal yang dipilih admin (maks MAKS_HARI_REKAP hari)."""
-    hari_ini = datetime.now(WITA).date()
-    pilih = st.date_input("Pilih tanggal (satu hari, atau klik dua tanggal untuk rentang)", value=(hari_ini,), format="DD/MM/YYYY",
-                          key="rekap_hari")
-    if isinstance(pilih, date):
-        pilih = (pilih,)
-    if not pilih:
-        st.info("Pilih satu tanggal, atau dua tanggal (awal dan akhir) untuk rentang.")
-        return
-    awal, akhir = pilih[0], pilih[-1]
-    if (akhir - awal).days + 1 > MAKS_HARI_REKAP:
-        st.warning(f"Rentang terlalu panjang. Pilih paling banyak {MAKS_HARI_REKAP} hari (untuk rekap sebulan penuh gunakan mode Bulan).")
-        return
-    hari = [awal + timedelta(days=i) for i in range((akhir - awal).days + 1)]
-    label = tgl_indonesia(awal) if awal == akhir else f"{awal.strftime('%d/%m/%Y')} - {akhir.strftime('%d/%m/%Y')}"
+def _rekap_per_hari(eng, tahun, bulan, tanggal):
+    """Rekap untuk tanggal (angka 1-31) yang dipilih admin pada bulan dan tahun terpilih; satu atau beberapa hari."""
+    hari = [date(tahun, bulan, t) for t in sorted(tanggal)]
+    awal, akhir = hari[0], hari[-1]
+    label = tgl_indonesia(awal) if len(hari) == 1 else ", ".join(str(d.day) for d in hari) + f" {BULAN_ID[bulan - 1]} {tahun}"
     df = get_absensi_tanggal(eng, awal, akhir)
     harian = rekap_harian(df, set(list_peserta(eng)["nama"]), periode_pkl(eng), hari)
     libur = [d for d in hari if hari_libur(d)]
@@ -4779,14 +4768,17 @@ def halaman_rekap(eng):
             return
 
         _panel_tinjau_pulang_awal(eng)
-        mode = st.radio("Lihat rekap per", ["Bulan", "Hari"], horizontal=True, key="rekap_mode")
-        if mode == "Hari":
-            _rekap_per_hari(eng)
-            return
         hari_ini = datetime.now(WITA).date()
-        c1, c2 = st.columns(2)
+        c1, c2, c3 = st.columns(3)
         bulan = c1.selectbox("Bulan", list(range(1, 13)), index=hari_ini.month - 1, format_func=lambda m: BULAN_ID[m - 1], key="rekap_bulan")
         tahun = c2.number_input("Tahun", value=hari_ini.year, step=1, key="rekap_tahun")
+        jml_hari = calendar.monthrange(int(tahun), int(bulan))[1]
+        pilih_hari = c3.multiselect("Hari", list(range(1, jml_hari + 1)), key="rekap_hari", placeholder="Semua",
+                                    help="Kosongkan untuk rekap sebulan penuh. Pilih satu atau beberapa tanggal untuk rekap per hari.")
+        pilih_hari = [t for t in pilih_hari if t <= jml_hari]
+        if pilih_hari:
+            _rekap_per_hari(eng, int(tahun), int(bulan), pilih_hari)
+            return
         tahun_i, bulan_i = int(tahun), int(bulan)
         df = get_absensi_bulan(eng, tahun_i, bulan_i)
         if df.empty:
