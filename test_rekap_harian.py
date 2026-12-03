@@ -65,18 +65,14 @@ def test_rentang_kosong_tidak_error_dan_excel_dibuat():
     assert A._excel_harian(h2)[:2] == b"PK"
 
 
-def test_halaman_rekap_mode_hari_satu_dan_rentang(ui):  # noqa: F811
+def test_halaman_rekap_pilih_hari(ui):  # noqa: F811
     from test_ui import jalan, tanpa_error
-    at = jalan(peran="admin", admin_ok=True, menu_admin="Rekap", rekap_mode="Hari",
-               rekap_hari=(date(2026, 11, 2),))
+    at = jalan(peran="admin", admin_ok=True, menu_admin="Rekap")
     tanpa_error(at)
-    assert at.date_input(key="rekap_hari")
-    assert any("Senin, 2 November 2026" in e.label for e in at.expander)            # satu hari: tabel hari itu
-    at = jalan(peran="admin", admin_ok=True, menu_admin="Rekap", rekap_mode="Hari",
-               rekap_hari=(date(2026, 11, 2), date(2026, 11, 6)))
+    assert at.multiselect(key="rekap_hari") and not at.radio                           # tidak ada tombol Bulan/Hari
+    at = jalan(peran="admin", admin_ok=True, menu_admin="Rekap", rekap_bulan=11, rekap_tahun=2026, rekap_hari=[2])
     tanpa_error(at)
-    assert len(at.expander) >= 5 and any("Ringkasan per Peserta" in m.value for m in at.markdown)
-    at = jalan(peran="admin", admin_ok=True, menu_admin="Rekap", rekap_mode="Hari",
-               rekap_hari=(date(2026, 1, 1), date(2026, 12, 31)))
+    assert any("Senin, 2 November 2026" in e.label for e in at.expander)
+    at = jalan(peran="admin", admin_ok=True, menu_admin="Rekap", rekap_bulan=11, rekap_tahun=2026, rekap_hari=[2, 3, 4, 30])
     tanpa_error(at)
-    assert any("paling banyak" in w.value for w in at.warning)                      # rentang terlalu panjang ditolak
+    assert len([e for e in at.expander if "peserta)" in e.label]) == 4 and any("Ringkasan per Peserta" in m.value for m in at.markdown)
