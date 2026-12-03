@@ -4421,7 +4421,7 @@ def _skrip_rekap_senyap():
     var h = d.documentElement;
     if (!d.querySelector('.st-key-rekap_hari')) { h.classList.remove('rk-senyap'); h.classList.remove('rk-diam'); return; }
     var t = e.target;
-    var kena = t && t.closest && t.closest(PILIHAN + ', [data-baseweb="popover"], [role="listbox"]');
+    var kena = t && t.closest && t.closest(PILIHAN + ', [data-baseweb="popover"], [data-testid="stMultiSelectDropdown"], [role="listbox"]');
     var a = d.activeElement;
     // Klik di luar saat pilihan masih terbuka/aktif: Streamlit mengirim ulang nilai yang sama (tanpa perubahan) dan menjalankan ulang halaman.
     // Itu tetap tanpa layar putih, kecuali yang diklik tombol/tautan (aksi nyata).
@@ -4435,23 +4435,32 @@ def _skrip_rekap_senyap():
       tm = setTimeout(bersih, kena ? 4000 : 2500);
     } else { bersih(); }
   }
-  // Panah bawah pada pilihan Hari: saat daftar terbuka, menekannya harus MENUTUP daftar. Bawaannya daftar menutup saat tombol ditekan lalu
-  // terbuka lagi saat klik selesai (tampak berkedip), jadi klik itu ditelan bila daftar sudah terbuka ketika tombol ditekan.
-  var terbukaSaatTekan = false;
+  // Panah bawah pada pilihan Hari: tombol itu (aria-label="Open") di Streamlit hanya MEMBUKA daftar, tidak pernah menutup. Saat daftar terbuka dan
+  // panah ditekan, daftar menutup sendiri (fokus pindah dari kolom isian) lalu terbuka lagi begitu tekanan dilepas, tampak berkedip.
+  // Perbaikan: tekanan itu ditelan (tidak sampai ke Streamlit) dan kolom isiannya dilepas fokusnya, sehingga daftar menutup dan tetap tertutup.
+  var TOMBOL_BUKA = '.st-key-rekap_hari button[aria-label="Open"]';
   function panah(e) {
-    var t = e.target, c = t && t.closest && t.closest('.st-key-rekap_hari');
-    if (!c) { return false; }
-    var svg = t.closest('svg'), semua = c.querySelectorAll('svg');
-    return !!svg && semua.length > 0 && svg === semua[semua.length - 1];
+    var t = e.target;
+    return !!(t && t.closest && t.closest(TOMBOL_BUKA));
   }
-  d.addEventListener('pointerdown', function (e) { terbukaSaatTekan = panah(e) && !!d.querySelector('[role="listbox"]'); }, true);
-  d.addEventListener('click', function (e) {
-    if (terbukaSaatTekan && panah(e)) {
-      terbukaSaatTekan = false;
-      e.stopPropagation(); e.preventDefault();
-      if (d.activeElement && d.activeElement.blur) { d.activeElement.blur(); }
-    }
+  function daftarTerbuka() { return !!d.querySelector('[role="listbox"]'); }
+  var telan = false;
+  d.addEventListener('pointerdown', function (e) {
+    telan = false;
+    if (!panah(e) || !daftarTerbuka()) { return; }
+    telan = true;
+    e.stopPropagation(); e.preventDefault();
+    var kotak = d.querySelector('.st-key-rekap_hari input');
+    if (kotak && kotak.blur) { kotak.blur(); }
+    if (d.activeElement && d.activeElement.blur) { d.activeElement.blur(); }
   }, true);
+  ['pointerup', 'mouseup', 'click'].forEach(function (nama) {
+    d.addEventListener(nama, function (e) {
+      if (!telan || !panah(e)) { return; }
+      e.stopPropagation(); e.preventDefault();
+      if (nama === 'click') { telan = false; }
+    }, true);
+  });
   d.addEventListener('pointerdown', tandai, true);
   d.addEventListener('keydown', tandai, true);
 })();
