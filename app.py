@@ -1351,6 +1351,20 @@ def get_absensi_bulan(eng, tahun, bulan):
         return pd.read_sql(q, c)
 
 
+def get_absensi_tanggal(eng, awal, akhir):
+    """Absensi dari tanggal `awal` sampai `akhir` (date, keduanya ikut). Kolom sama dengan get_absensi_bulan."""
+    q = (
+        select(
+            absensi_t.c.nama, absensi_t.c.tanggal, absensi_t.c.jam, absensi_t.c.jenis,
+            absensi_t.c.status, absensi_t.c.jarak, absensi_t.c.uang_makan, absensi_t.c.alasan, absensi_t.c.tinjau_status,
+        )
+        .where(and_(absensi_t.c.tanggal >= awal.isoformat(), absensi_t.c.tanggal <= akhir.isoformat()))
+        .order_by(absensi_t.c.tanggal, absensi_t.c.jam)
+    )
+    with eng.connect() as c:
+        return pd.read_sql(q, c)
+
+
 def get_absensi_hari_foto(eng, tanggal):
     """Daftar absen satu hari TANPA isi foto (kolom foto bisa berukuran besar): ada_foto_db menandai foto yang tersimpan di database,
     isinya diambil terpisah (foto_db_by_id) hanya untuk baris yang dibuka."""
@@ -4292,6 +4306,138 @@ def rekap_peserta_bulan(eng, df, tahun, bulan, sekarang=None):
     return pd.DataFrame(baris)
 
 
+KOLOM_HARIAN = ["_tgl", "Tanggal", "Nama", "Status", "Absen masuk", "Absen pulang", "Jarak (m)", "Keterangan", "Uang makan"]
+MAKS_HARI_REKAP = 31
+
+
+def rekap_harian(df, terdaftar, periode, hari, sekarang=None):
+    """Satu baris per (tanggal, peserta) untuk daftar tanggal `hari` (date). Hari libur (Sabtu/Minggu, libur nasional, cuti bersama)
+    dilewati. Status sama dengan rekap bulanan: Hadir / Terlambat (izin sebentar tetap Hadir/Terlambat, dicatat di Keterangan) /
+    Izin: Tidak Hadir / Tidak Hadir (hari kerja yang sudah lewat tanpa absen, izin, atau cuti; hanya peserta terdaftar dan di dalam
+    periode PKL-nya) / Belum absen (hari ini sebelum jendela absen masuk tutup, atau tanggal mendatang)."""
+    sekarang = sekarang or datetime.now(WITA)
+    tutup = sekarang.time().replace(second=0, microsecond=0) > JAM_MASUK_TUTUP
+    baris = []
+    for d in sorted(set(hari)):
+        if hari_libur(d):
+            continue
+        iso = d.isoformat()
+        sudah = d < sekarang.date() or (d == sekarang.date() and tutup)
+        dd = df[df["tanggal"] == iso]
+        for nama in sorted(set(terdaftar) | set(dd["nama"].unique())):
+            if nama in terdaftar and not dalam_periode(periode.get(nama), d):
+                continue
+            g = dd[dd["nama"] == nama]
+            masuk = g[(g["jenis"] == "masuk") & (g["status"] == "berhasil")]
+            pulang = g[(g["jenis"] == "pulang") & (g["status"] == "berhasil")]
+            izin_g, cuti_g = g[g["jenis"] == "izin"], g[g["jenis"] == "cuti"]
+            jam_masuk, jarak, ket = "-", "-", "-"
+            if not masuk.empty:
+                jam = masuk["jam"].iloc[0]
+                status = "Terlambat" if terlambat(jam) else "Hadir"
+                jam_masuk = jam[:5]
+                j = masuk["jarak"].iloc[0]
+                jarak = "-" if pd.isna(j) else str(int(round(j)))
+                if not izin_g.empty:
+                    al = izin_g["alasan"].iloc[0]
+                    ket = f"Izin: {al.strip()}" if isinstance(al, str) and al.strip() else "Izin"
+            elif not izin_g.empty or not cuti_g.empty:
+                status = "Izin: Tidak Hadir"
+                al = (izin_g if not izin_g.empty else cuti_g)["alasan"].iloc[0]
+                ket = al if isinstance(al, str) and al.strip() else "-"
+            elif nama in terdaftar:
+                status = "Tidak Hadir" if sudah else "Belum absen"
+            else:
+                continue                                   # nama sudah dihapus dan hari itu hanya percobaan gagal
+            if not pulang.empty and "tinjau_status" in pulang.columns:
+                ts = pulang["tinjau_status"].iloc[0]
+                if isinstance(ts, str) and ts:
+                    al = pulang["alasan"].iloc[0]
+                    ket_awal = f"Pulang awal ({ts}): {al if isinstance(al, str) and al.strip() else '-'}"
+                    ket = ket_awal if ket == "-" else f"{ket} | {ket_awal}"
+            baris.append({
+                "_tgl": iso, "Tanggal": d.strftime("%d/%m/%Y"), "Nama": nama, "Status": status,
+                "Absen masuk": jam_masuk, "Absen pulang": pulang["jam"].iloc[0][:5] if not pulang.empty else "-",
+                "Jarak (m)": jarak, "Keterangan": ket, "Uang makan": int(pulang["uang_makan"].sum()) if not pulang.empty else 0,
+            })
+    return pd.DataFrame(baris, columns=KOLOM_HARIAN)
+
+
+def ringkas_harian(harian):
+    """Jumlah per peserta dari tabel rekap_harian (untuk rentang lebih dari satu hari)."""
+    if harian.empty:
+        return pd.DataFrame(columns=["Nama", "Hadir", "Terlambat", "Izin", "Izin: Tidak Hadir", "Tidak Hadir", "Uang makan"])
+    h = harian.assign(_hadir=harian["Status"].isin(["Hadir", "Terlambat"]), _telat=harian["Status"] == "Terlambat",
+                      _izin=harian["Keterangan"].str.startswith("Izin") & harian["Status"].isin(["Hadir", "Terlambat"]),
+                      _ith=harian["Status"] == "Izin: Tidak Hadir", _th=harian["Status"] == "Tidak Hadir")
+    r = h.groupby("Nama", sort=True).agg(
+        Hadir=("_hadir", "sum"), Terlambat=("_telat", "sum"), Izin=("_izin", "sum"),
+        **{"Izin: Tidak Hadir": ("_ith", "sum"), "Tidak Hadir": ("_th", "sum")}, **{"Uang makan": ("Uang makan", "sum")},
+    ).reset_index()
+    for k in r.columns[1:]:
+        r[k] = r[k].astype(int)
+    return r
+
+
+def _excel_harian(harian):
+    detail = harian.drop(columns=["_tgl"]).copy()
+    detail["Uang makan"] = detail["Uang makan"].astype(int)
+    return excel_bytes(ringkas_harian(harian), detail)
+
+
+def _rekap_per_hari(eng):
+    """Rekap untuk satu tanggal atau rentang tanggal yang dipilih admin (maks MAKS_HARI_REKAP hari)."""
+    hari_ini = datetime.now(WITA).date()
+    pilih = st.date_input("Pilih tanggal (satu hari, atau klik dua tanggal untuk rentang)", value=(hari_ini,), format="DD/MM/YYYY",
+                          key="rekap_hari")
+    if isinstance(pilih, date):
+        pilih = (pilih,)
+    if not pilih:
+        st.info("Pilih satu tanggal, atau dua tanggal (awal dan akhir) untuk rentang.")
+        return
+    awal, akhir = pilih[0], pilih[-1]
+    if (akhir - awal).days + 1 > MAKS_HARI_REKAP:
+        st.warning(f"Rentang terlalu panjang. Pilih paling banyak {MAKS_HARI_REKAP} hari (untuk rekap sebulan penuh gunakan mode Bulan).")
+        return
+    hari = [awal + timedelta(days=i) for i in range((akhir - awal).days + 1)]
+    label = tgl_indonesia(awal) if awal == akhir else f"{awal.strftime('%d/%m/%Y')} - {akhir.strftime('%d/%m/%Y')}"
+    df = get_absensi_tanggal(eng, awal, akhir)
+    harian = rekap_harian(df, set(list_peserta(eng)["nama"]), periode_pkl(eng), hari)
+    libur = [d for d in hari if hari_libur(d)]
+    if libur:
+        st.caption(f"{len(libur)} tanggal libur tidak ditampilkan (Sabtu/Minggu, libur nasional, cuti bersama): "
+                   + ", ".join(d.strftime("%d/%m") for d in libur) + ".")
+    if harian.empty:
+        st.info("Tidak ada hari kerja di tanggal yang dipilih.")
+        return
+    cacah = harian["Status"].value_counts()
+    st.markdown(
+        f'<div class="db-judul"><div class="db-judul-t">Rekap Harian</div><div class="db-judul-s">{esc(label)}</div></div>'
+        '<div class="db-grid">' + "".join(
+            f'<div class="db-k {kelas}"><div class="db-k-n">{n}</div><div class="db-k-t">{t}</div></div>' for kelas, n, t in (
+                ("db-izin", int(cacah.get("Hadir", 0) + cacah.get("Terlambat", 0)), "Hadir"),
+                ("db-telat", int(cacah.get("Terlambat", 0)), "Terlambat"),
+                ("db-izin", int((harian["Keterangan"].str.startswith("Izin") & harian["Status"].isin(["Hadir", "Terlambat"])).sum()), "Izin"),
+                ("db-izinth", int(cacah.get("Izin: Tidak Hadir", 0)), "Izin: Tidak Hadir"),
+                ("db-belum", int(cacah.get("Tidak Hadir", 0)), "Tidak Hadir"),
+                ("db-izin", _rp(int(harian["Uang makan"].sum())), "Uang Makan"))) + "</div>",
+        unsafe_allow_html=True,
+    )
+    if len(hari) > 1:
+        st.markdown('<div class="db-judul"><div class="db-judul-t">Ringkasan per Peserta</div></div>', unsafe_allow_html=True)
+        r = ringkas_harian(harian)
+        r["Uang makan"] = r["Uang makan"].map(_rp)
+        tabel_rapi(beri_nomor(r))
+    for tgl_iso, g in harian.groupby("_tgl", sort=True):
+        d = date.fromisoformat(tgl_iso)
+        with st.expander(f"{tgl_indonesia(d)} ({len(g)} peserta)", expanded=len(hari) == 1):
+            t = g.drop(columns=["_tgl", "Tanggal"]).copy()
+            t["Uang makan"] = t["Uang makan"].map(_rp)
+            tabel_rapi(beri_nomor(t), tinggi=420)
+    st.download_button("⬇️ Download rekap harian (Excel)", data=lambda: _excel_harian(harian), width="stretch", type="primary",
+                       mime=MIME_XLSX, file_name=f"rekap_harian_{awal.isoformat()}_{akhir.isoformat()}.xlsx", key="rk_dl_harian")
+
+
 def detail_absensi_peserta(df, nama):
     """(tabel per tanggal, ringkasan) untuk halaman detail satu peserta. Hari yang hanya berisi percobaan gagal lokasi
     tidak ditampilkan. Bila ada absen masuk dan izin di hari yang sama, hari itu tetap Hadir/Terlambat tetapi juga dihitung
@@ -4633,6 +4779,10 @@ def halaman_rekap(eng):
             return
 
         _panel_tinjau_pulang_awal(eng)
+        mode = st.radio("Lihat rekap per", ["Bulan", "Hari"], horizontal=True, key="rekap_mode")
+        if mode == "Hari":
+            _rekap_per_hari(eng)
+            return
         hari_ini = datetime.now(WITA).date()
         c1, c2 = st.columns(2)
         bulan = c1.selectbox("Bulan", list(range(1, 13)), index=hari_ini.month - 1, format_func=lambda m: BULAN_ID[m - 1], key="rekap_bulan")
@@ -6715,7 +6865,7 @@ def tampilkan_notif():
 
 def keluar():
     """Logout: hapus peran & data login, kembali ke layar login."""
-    for k in ("peran", "nama_login", "admin_ok", "tab", "rekap_detail", "drawer_admin", "menu_admin", "_sesi_simpan"):
+    for k in ("peran", "nama_login", "admin_ok", "tab", "rekap_detail", "rekap_mode", "rekap_hari", "drawer_admin", "menu_admin", "_sesi_simpan"):
         st.session_state.pop(k, None)
     st.session_state["_sesi_dicek"] = True      # jangan pulihkan login otomatis di sesi ini
     st.session_state["_sesi_hapus"] = True      # token di perangkat dihapus oleh main() pada eksekusi berikutnya
