@@ -10,7 +10,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-JAM_REBOOT = ["06:30", "16:30"]     # WITA, format "HH:MM"
+JAM_REBOOT = ["06:30", "18:40"]     # WITA, format "HH:MM"
 JENDELA_MENIT = 5                   # reboot bila sekarang berada 0-5 menit setelah jam di atas
 MIN_UMUR_DETIK = 600                # jangan reboot lagi bila proses baru hidup < 10 menit (cegah reboot berulang)
 CEK_TIAP_DETIK = 20
