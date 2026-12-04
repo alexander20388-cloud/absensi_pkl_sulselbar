@@ -178,6 +178,10 @@ KET_TEPAT_WAKTU, KET_TERLAMBAT = "Tidak terlambat", "Terlambat"      # tulisan d
 
 WITA = timezone(timedelta(hours=8))  # server cloud pakai UTC, jadi jam dipaksa WITA
 
+# Reboot terjadwal (jam diatur di reboot_jadwal.py); dimulai sekali per proses server
+import reboot_jadwal  # noqa: E402
+reboot_jadwal.mulai()
+
 
 # ------------------------------------------------------------------
 # HELPER: SECRETS
