@@ -7,4 +7,3 @@ __pycache__/
 venv/
 .venv/
 .streamlit/secrets.toml
-login_streamlit.json
