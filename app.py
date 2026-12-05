@@ -807,9 +807,15 @@ def tampilkan_debug(eng, t0):
     # kalau tidak panel yang diperbarui tiap 5 detik tampak berkedip putih.
     st.markdown(
         '<style>[data-stale="true"]{opacity:1 !important;transition:none !important}'
-        '[data-testid="stStatusWidget"]{display:none !important}</style>',
+        '[data-testid="stStatusWidget"]{display:none !important}'
+        # Penyebab kedip putih: CSS aplikasi menutup layar dengan lapisan putih (html::after) dan menggeser garis kemajuan biru (html::before)
+        # tiap Streamlit berstatus "running", termasuk saat pembaruan fragment 5 detik. Penanda .tanpa-loading (di bawah) mematikan lapisan
+        # putihnya; .pemantau-diam mematikan garis birunya. Keduanya hanya ada di mode debug.
+        'html:has(.pemantau-diam)::before{opacity:0 !important;transition:none !important}</style>'
+        '<span class="pemantau-diam"></span>',
         unsafe_allow_html=True,
     )
+    tanpa_loading()
     st.markdown(
         '<div style="position:fixed;left:0;top:0;z-index:99999;max-width:min(100vw,760px);max-height:60vh;overflow:auto;background:#fffbe6;'
         'color:#222;border:2px solid #e0b400;border-top:0;border-left:0;font:12px/1.4 monospace;padding:4px 8px">'
