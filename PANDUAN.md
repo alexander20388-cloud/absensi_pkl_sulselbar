@@ -103,3 +103,22 @@ Agar aplikasi yang baru hidup atau restart langsung siap (tidak menahan semua pe
 `_migrasi` bila angka `VERSI_SKEMA_DB` di `app.py` berbeda dengan angka yang tercatat di database (tabel `skema_versi`, dibuat otomatis).
 **Setiap kali Anda menambah tabel, kolom, atau indeks, naikkan `VERSI_SKEMA_DB` (mis. 12 menjadi 13).** Tanpa itu perubahan skema tidak
 diterapkan ke database yang sudah ada. Deploy pertama setelah pembaruan ini menjalankan migrasi sekali seperti biasa, lalu mencatat versinya.
+
+
+## 8. Pemantau RAM/CPU, reset ringan, dan jadwal pemanasan
+
+**Pemantau (`pemantau.py`).** Buka aplikasi dengan `?debug=1` (mis. `https://absensipklsulselbar.streamlit.app/?debug=1`): panel kuning di dasar layar menampilkan
+persentase RAM dan CPU (batang hijau di bawah 60%, kuning 60-85%, merah di atas 85%), grafik beberapa jam terakhir, jumlah sesi aktif, pemakaian kolam
+database, dan reset ringan terakhir. Angka dibaca dari cgroup container; batasnya diperkirakan 2,7 GB RAM dan 2 core (ubah `BATAS_RAM_MB` / `BATAS_CPU_CORE`
+di `pemantau.py` bila Streamlit mengubahnya). CPU adalah rata-rata sekitar 5 detik terakhir, jadi lonjakan singkat tampak lebih kecil dari aslinya.
+Riwayat hilang saat aplikasi di-reboot atau tidur.
+
+Panel juga menampilkan **jumlah tab terbuka** (puncak dan grafiknya) serta yang **aktif berinteraksi 5 menit terakhir** (per peran: peserta, admin, belum login; jumlah peserta berbeda; HP vs komputer). Ini dihitung per tab/sesi, bukan per perangkat: satu HP dengan dua tab dihitung dua kali, dan tab yang dibiarkan diam terhitung "terbuka" tetapi tidak "aktif". Jumlah tab memakai API internal Streamlit; bila versi Streamlit mengubahnya, panel menulis "tidak terbaca" dan sisanya tetap jalan.
+
+**Reset ringan (`perawatan.py`).** Bukan reboot: menutup koneksi database yang menganggur, mengosongkan cache data, dan mengembalikan memori bebas ke sistem.
+Sesi yang masih terbuka tidak dibuang, dan tidak ada peserta yang logout. Berjalan sekali pada eksekusi pertama sesudah 06.20 dan 16.20 WITA (paling lambat 30 menit
+sesudahnya; lewat itu dilewati agar tidak jatuh di jam sibuk). Pemicunya robot GitHub di bawah; bila robot telat, peserta pertama yang datang menjadi cadangan.
+Ubah jam di `JENDELA_RESET`.
+
+**Jadwal robot (`.github/workflows/jaga-aktif.yml`).** Selain tiap 6 jam: 05.30 dan 16.00 WITA (pemanasan), 06.20 dan 16.20 WITA (pemicu reset ringan).
+Jadwal GitHub sering telat beberapa menit. Reboot manual sekitar 05.45 tetap dianjurkan sampai pemantau menunjukkan hasilnya.
