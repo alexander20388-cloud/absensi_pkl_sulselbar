@@ -801,13 +801,27 @@ def tampilkan_debug(eng, t0):
                f"1 bolak-balik jaringan ke database ≈ {('%.0f ms' % rtt) if rtt is not None else '?'}, "
                f"seluruh skrip sampai di sini {total:.0f} ms")
     rincian = "\n".join(f"{m:6.0f} ms  {t}" for m, t in semua) or "(tidak ada kueri)"
-    # Panel melayang di dasar layar dengan warna sendiri: st.caption biasa tak terlihat di latar biru layar login dan bisa tertutup menu.
+    # Detail kueri: elemen terpisah di pojok kiri atas, statis. Bagian RAM/CPU di bawah diperbarui otomatis tiap 5 detik; kalau <details> ikut
+    # diperbarui, ia menutup sendiri tiap 5 detik dan rincian tak bisa dibaca.
     st.markdown(
-        '<div style="position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#fffbe6;color:#222;border-top:2px solid #e0b400;'
-        'font:12px/1.4 monospace;padding:6px 10px;max-height:60vh;overflow:auto">'
-        f'{_html_sumber_daya(eng)}'
-        f'<details><summary style="cursor:pointer">{esc(ringkas)}</summary>'
+        '<div style="position:fixed;left:0;top:0;z-index:99999;max-width:min(100vw,760px);max-height:60vh;overflow:auto;background:#fffbe6;'
+        'color:#222;border:2px solid #e0b400;border-top:0;border-left:0;font:12px/1.4 monospace;padding:4px 8px">'
+        '<details><summary style="cursor:pointer">&#128295; kueri</summary>'
+        f'<div style="margin-top:4px">{esc(ringkas)}</div>'
         f'<pre style="white-space:pre-wrap;margin:6px 0 0;font:11px/1.35 monospace;color:#222">{esc(rincian)}</pre></details></div>',
+        unsafe_allow_html=True,
+    )
+    _panel_sumber_daya(eng)
+
+
+@st.fragment(run_every=5)
+def _panel_sumber_daya(eng):
+    """Panel RAM/CPU/pengunjung di dasar layar. Fragment: hanya potongan ini yang dijalankan ulang tiap 5 detik (bukan seluruh halaman, dan
+    tanpa kueri database), jadi angkanya hidup tanpa perlu refresh. Pemakaian sekitar 1 ms CPU untuk isi panel."""
+    st.markdown(
+        '<div style="position:fixed;left:0;right:0;bottom:0;z-index:99998;background:#fffbe6;color:#222;border-top:2px solid #e0b400;'
+        'font:12px/1.4 monospace;padding:6px 10px;max-height:60vh;overflow:auto">'
+        f'{_html_sumber_daya(eng)}</div>',
         unsafe_allow_html=True,
     )
 
