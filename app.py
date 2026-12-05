@@ -65,6 +65,8 @@ from sqlalchemy.exc import IntegrityError, OperationalError, SQLAlchemyError
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 from streamlit_js_eval import get_geolocation, streamlit_js_eval
 
+import pemantau
+import perawatan
 import proyek
 import sesi
 
@@ -802,11 +804,127 @@ def tampilkan_debug(eng, t0):
     # Panel melayang di dasar layar dengan warna sendiri: st.caption biasa tak terlihat di latar biru layar login dan bisa tertutup menu.
     st.markdown(
         '<div style="position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#fffbe6;color:#222;border-top:2px solid #e0b400;'
-        'font:12px/1.4 monospace;padding:6px 10px;max-height:45vh;overflow:auto">'
+        'font:12px/1.4 monospace;padding:6px 10px;max-height:60vh;overflow:auto">'
+        f'{_html_sumber_daya(eng)}'
         f'<details><summary style="cursor:pointer">{esc(ringkas)}</summary>'
         f'<pre style="white-space:pre-wrap;margin:6px 0 0;font:11px/1.35 monospace;color:#222">{esc(rincian)}</pre></details></div>',
         unsafe_allow_html=True,
     )
+
+
+def _hitung_sesi_terhubung():
+    """Jumlah sesi (tab/browser) yang sedang terhubung ke server, dari Runtime Streamlit. API internal: bila berubah, mengembalikan None."""
+    from streamlit.runtime import Runtime
+    return len(Runtime.instance()._session_mgr.list_active_sessions())
+
+
+def _catat_kunjungan(peran, nama):
+    """Catat sesi ini sebagai aktif (untuk panel debug). Tidak pernah melempar galat."""
+    try:
+        from streamlit.runtime.scriptrunner import get_script_run_ctx
+        ctx = get_script_run_ctx(suppress_warning=True)
+        if ctx is None:
+            return
+        ua = ""
+        try:
+            ua = str(st.context.headers.get("User-Agent", "")).lower()
+        except Exception:
+            pass
+        pemantau.catat_sesi(ctx.session_id, peran, nama, hp=any(k in ua for k in ("mobile", "android", "iphone", "ipad")))
+    except Exception:
+        pass
+
+
+def _angka_id(v, desimal=0):
+    """1234.5 -> '1.235' (pemisah ribuan titik, gaya Indonesia)."""
+    return f"{v:,.{desimal}f}".replace(",", "X").replace(".", ",").replace("X", ".") if desimal else f"{v:,.0f}".replace(",", ".")
+
+
+def _batang_sumber_daya(judul, persen, teks, catatan, warna_batang):
+    persen_t = min(max(persen, 0), 100)
+    return (
+        '<div style="flex:1 1 260px;min-width:240px">'
+        f'<div style="font:700 14px monospace">{esc(judul)} <span style="color:{warna_batang}">{persen:.0f}%</span> '
+        f'<span style="font-weight:400;font-size:12px">{esc(teks)}</span></div>'
+        '<div style="height:14px;background:#d9d9d9;border-radius:7px;overflow:hidden;margin:3px 0">'
+        f'<div style="width:{persen_t:.1f}%;height:100%;background:{warna_batang}"></div></div>'
+        f'<div style="font-size:11px;color:#555">{esc(catatan)}</div></div>'
+    )
+
+
+def _html_pengunjung(r):
+    """Baris pengunjung untuk panel debug: tab terbuka sekarang + puncaknya, dan siapa yang aktif berinteraksi."""
+    kini = r.get("sesi_kini")
+    akt = pemantau.sesi_aktif()
+    bagian = []
+    if kini is not None:
+        puncak = f" (puncak {r['sesi_puncak']})" if r.get("sesi_puncak") is not None else ""
+        bagian.append(f'<span style="font:700 14px monospace">&#128241; {kini} tab terbuka{esc(puncak)}</span>')
+    else:
+        bagian.append('<span style="font-size:12px">jumlah tab terbuka tidak terbaca di versi Streamlit ini</span>')
+    rincian = ", ".join(f"{n} {p}" for p, n in sorted(akt["peran"].items()))
+    bagian.append(f'<span>aktif {akt["jendela_menit"]:.0f} menit terakhir: <b>{akt["total"]}</b>'
+                  f'{" (" + esc(rincian) + ")" if rincian else ""}; peserta berbeda: <b>{akt["peserta_unik"]}</b>; '
+                  f'HP {akt["hp"]}, komputer {akt["komputer"]}</span>')
+    catatan = ('Satu perangkat dengan beberapa tab dihitung beberapa kali; tab yang dibiarkan diam tetap terhitung "terbuka" '
+               'tetapi tidak "aktif". Riwayat hilang saat aplikasi di-reboot.')
+    grafik = ""
+    if len(r.get("sesi_seri", [])) > 2:
+        grafik = (f'<div style="margin:2px 0">Tab terbuka {r["lama_riwayat_menit"]:.0f} menit terakhir (puncak {r["sesi_puncak"]})<br>'
+                  f'{pemantau.garis_svg(r["sesi_seri"], max(r["sesi_puncak"] or 1, 5), warna_garis="#7c3aed")}</div>')
+    return (f'<div style="display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline;margin:2px 0">{"".join(bagian)}</div>'
+            f'{grafik}<div style="font-size:11px;color:#555;margin-bottom:4px">{esc(catatan)}</div>')
+
+
+def _html_sumber_daya(eng):
+    """Bagian atas panel debug: persentase RAM dan CPU (batang berwarna), grafik beberapa jam terakhir, sesi aktif, kolam database,
+    dan reset ringan terakhir. Tidak pernah melempar galat: panel debug tidak boleh merusak halaman."""
+    try:
+        r = pemantau.ringkasan()
+        baris = []
+        if r["ram_persen"] is not None:
+            batas_ket = "batas container" if r["ram_batas_pasti"] else "perkiraan batas Streamlit Cloud"
+            proses = f", proses ini {_angka_id(r['rss_mb'])} MB" if r["rss_mb"] is not None else ""
+            puncak = f"; puncak {_angka_id(r['ram_puncak_mb'])} MB" if r["ram_puncak_mb"] is not None else ""
+            baris.append(_batang_sumber_daya(
+                "RAM", r["ram_persen"], f"{_angka_id(r['ram_mb'])} / {_angka_id(r['batas_ram_mb'])} MB",
+                f"{batas_ket}{proses}{puncak}", pemantau.warna(r["ram_persen"])))
+        if r["cpu_persen"] is not None:
+            batas_ket = "batas container" if r["cpu_batas_pasti"] else "perkiraan batas Streamlit Cloud"
+            puncak = f"; puncak {r['cpu_puncak_core']:.2f} core" if r["cpu_puncak_core"] is not None else ""
+            baris.append(_batang_sumber_daya(
+                "CPU", r["cpu_persen"], f"{r['cpu_core']:.2f} dari {r['batas_cpu']:g} core",
+                f"rata-rata ±5 dtk terakhir, {batas_ket}{puncak}", pemantau.warna(r["cpu_persen"])))
+        else:
+            baris.append('<div style="flex:1 1 260px;font-size:12px"><b>CPU</b> mengukur... muat ulang panel beberapa detik lagi.</div>')
+        utama = f'<div style="display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:4px">{"".join(baris)}</div>' + _html_pengunjung(r)
+
+        info = []
+        try:
+            info.append(f"koneksi database: {eng.pool.checkedout()} dipakai dari kolam {eng.pool.size()}"
+                        f" (+{max(eng.pool.overflow(), 0)} cadangan)")
+        except Exception:
+            pass
+        info.append(f"thread: {threading.active_count()}")
+        reset = perawatan.riwayat_reset()
+        if reset:
+            h = reset[-1]
+            info.append(f"reset ringan terakhir {h['waktu'].strftime('%H:%M')}: RAM {_angka_id(h['ram_sebelum_mb'] or 0)} "
+                        f"-> {_angka_id(h['ram_sesudah_mb'] or 0)} MB")
+        else:
+            info.append("reset ringan belum jalan sejak aplikasi hidup (jadwal 06.20 dan 16.20 WITA)")
+        grafik = ""
+        if len(r["ram_seri"]) > 2:
+            menit = r["lama_riwayat_menit"]
+            grafik = (
+                '<div style="display:flex;flex-wrap:wrap;gap:6px 18px;margin:2px 0 4px">'
+                f'<div>RAM {menit:.0f} menit terakhir (0-{_angka_id(r["batas_ram_seri"])} MB)<br>'
+                f'{pemantau.garis_svg(r["ram_seri"], r["batas_ram_seri"], warna_garis="#2563eb")}</div>'
+                f'<div>CPU {menit:.0f} menit terakhir (0-{r["batas_cpu_seri"]:g} core)<br>'
+                f'{pemantau.garis_svg(r["cpu_seri"], r["batas_cpu_seri"], warna_garis="#d33a2c")}</div></div>')
+        return utama + grafik + f'<div style="font-size:11px;color:#555;margin-bottom:4px">{esc(" | ".join(info))}</div>'
+    except Exception as e:
+        return f'<div style="font-size:11px">Pemantau RAM/CPU gagal: {esc(type(e).__name__)}</div>'
 
 
 def coba_ulang(fn):
@@ -7599,6 +7717,15 @@ def main():
         )
         st.stop()
 
+    # Pemantau RAM/CPU (thread latar, sekali per proses) dan reset ringan terjadwal 06.20 / 16.20 WITA (lihat perawatan.py). Keduanya tidak
+    # boleh sampai mengganggu aplikasi, jadi galat apa pun diabaikan.
+    try:
+        pemantau.atur_penghitung_sesi(_hitung_sesi_terhubung)
+        pemantau.mulai_sampler()
+        perawatan.jalankan_jika_waktunya(datetime.now(WITA), eng, bersihkan_cache=st.cache_data.clear)
+    except Exception:
+        pass
+
     # Migrasi skema TIDAK dijalankan per sesi: get_engine (di-cache) sudah menjalankannya sekali per proses aplikasi. Dulu tiap peserta
     # yang membuka aplikasi memicu puluhan kueri ke Supabase (inspeksi tabel + 2 UPDATE) sebelum halaman bisa tampil.
     if pkl and not st.session_state.get("peran"):
@@ -7612,6 +7739,7 @@ def main():
 
     peran = st.session_state.get("peran")
     nama = st.session_state.get("nama_login")
+    _catat_kunjungan(peran, nama)
     try:
         if peran == "user" and nama:
             halaman_peserta(eng, nama)
