@@ -229,9 +229,9 @@ def warna(persen):
 
 
 def ringkasan(data=None):
-    """Angka siap tampil dari riwayat (atau dari `data`). Selalu mengambil satu pengukuran baru untuk 'sekarang'."""
+    """Angka siap tampil dari riwayat (atau dari `data`). Mengambil satu pengukuran baru untuk 'sekarang' (tanpa menambahnya ke riwayat)."""
     data = list(riwayat() if data is None else data)
-    kini = catat()
+    kini = ukur()                        # tidak dicatat ke riwayat: pembaruan panel yang sering tidak boleh menyingkat riwayat 6 jam
     data.append(kini)
     batas_ram = kini["batas_ram_mb"] or BATAS_RAM_MB
     batas_cpu = kini["batas_cpu"] or BATAS_CPU_CORE
