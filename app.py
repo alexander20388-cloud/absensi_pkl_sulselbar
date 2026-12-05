@@ -803,6 +803,13 @@ def tampilkan_debug(eng, t0):
     rincian = "\n".join(f"{m:6.0f} ms  {t}" for m, t in semua) or "(tidak ada kueri)"
     # Detail kueri: elemen terpisah di pojok kiri atas, statis. Bagian RAM/CPU di bawah diperbarui otomatis tiap 5 detik; kalau <details> ikut
     # diperbarui, ia menutup sendiri tiap 5 detik dan rincian tak bisa dibaca.
+    # Mode debug saja: matikan efek "elemen basi" (memudar ke transparan selama menunggu balasan server) dan lencana "Running" bawaan Streamlit,
+    # kalau tidak panel yang diperbarui tiap 5 detik tampak berkedip putih.
+    st.markdown(
+        '<style>[data-stale="true"]{opacity:1 !important;transition:none !important}'
+        '[data-testid="stStatusWidget"]{display:none !important}</style>',
+        unsafe_allow_html=True,
+    )
     st.markdown(
         '<div style="position:fixed;left:0;top:0;z-index:99999;max-width:min(100vw,760px);max-height:60vh;overflow:auto;background:#fffbe6;'
         'color:#222;border:2px solid #e0b400;border-top:0;border-left:0;font:12px/1.4 monospace;padding:4px 8px">'
