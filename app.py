@@ -801,6 +801,11 @@ def tampilkan_debug(eng, t0):
                f"1 bolak-balik jaringan ke database ≈ {('%.0f ms' % rtt) if rtt is not None else '?'}, "
                f"seluruh skrip sampai di sini {total:.0f} ms")
     rincian = "\n".join(f"{m:6.0f} ms  {t}" for m, t in semua) or "(tidak ada kueri)"
+    try:
+        if str(st.query_params.get("diag", "")) == "1":      # ?debug=1&diag=1: foto isi memori (mahal; sekali per muat halaman)
+            rincian = pemantau.teks_diagnosa(pemantau.diagnosa_objek(eng)) + "\n\n" + rincian
+    except Exception as e:
+        rincian = f"(diagnosa memori gagal: {type(e).__name__})\n\n" + rincian
     # Detail kueri: elemen terpisah di pojok kiri atas, statis. Bagian RAM/CPU di bawah diperbarui otomatis tiap 5 detik; kalau <details> ikut
     # diperbarui, ia menutup sendiri tiap 5 detik dan rincian tak bisa dibaca.
     # Mode debug saja: matikan efek "elemen basi" (memudar ke transparan selama menunggu balasan server) dan lencana "Running" bawaan Streamlit,
