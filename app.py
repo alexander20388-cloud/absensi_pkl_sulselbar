@@ -65,6 +65,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError, SQLAlchemyError
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 from streamlit_js_eval import get_geolocation, streamlit_js_eval
 
+import diagnosa_memori
 import pemantau
 import perawatan
 import proyek
@@ -803,7 +804,7 @@ def tampilkan_debug(eng, t0):
     rincian = "\n".join(f"{m:6.0f} ms  {t}" for m, t in semua) or "(tidak ada kueri)"
     try:
         if str(st.query_params.get("diag", "")) == "1":      # ?debug=1&diag=1: foto isi memori (mahal; sekali per muat halaman)
-            rincian = pemantau.teks_diagnosa(pemantau.diagnosa_objek(eng)) + "\n\n" + rincian
+            rincian = diagnosa_memori.teks_diagnosa(diagnosa_memori.diagnosa_objek(eng)) + "\n\n" + rincian
     except Exception as e:
         rincian = f"(diagnosa memori gagal: {type(e).__name__})\n\n" + rincian
     # Detail kueri: elemen terpisah di pojok kiri atas, statis. Bagian RAM/CPU di bawah diperbarui otomatis tiap 5 detik; kalau <details> ikut
