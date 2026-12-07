@@ -271,3 +271,29 @@ def garis_svg(nilai, maks, lebar=220, tinggi=34, warna_garis="#2563eb", maks_tit
         pts.append(f"{x:.1f},{y:.1f}")
     return (f'<svg width="{lebar}" height="{tinggi}" viewBox="0 0 {lebar} {tinggi}" style="background:#f3f4f6;border-radius:4px">'
             f'<polyline fill="none" stroke="{warna_garis}" stroke-width="1.6" points="{" ".join(pts)}"/></svg>')
+
+
+def diagnosa_objek(eng=None, top=10):
+    """Foto isi memori Python: jumlah objek per jenis, dan penanda kebocoran khas aplikasi ini (MetaData/Table SQLAlchemy yang
+    menumpuk, ukuran cache kueri engine). MAHAL (~0,2-0,5 dtk, ratusan ribu objek): hanya dipanggil bila diminta (?debug=1&diag=1),
+    satu kali per muat halaman, tidak pernah dari pembaruan otomatis. Hasil: dict; kunci 'metadata' dan 'table' idealnya 1 dan 12."""
+    import collections
+    import gc
+    objek = gc.get_objects()
+    hitung = collections.Counter(type(o).__name__ for o in objek)
+    ukuran_cache = None
+    try:
+        ukuran_cache = len(eng._compiled_cache)
+    except Exception:
+        pass
+    return {"total": len(objek), "metadata": hitung.get("MetaData", 0), "table": hitung.get("Table", 0),
+            "cache_kueri": ukuran_cache, "terbanyak": hitung.most_common(top)}
+
+
+def teks_diagnosa(d):
+    """Diagnosa jadi teks untuk panel debug."""
+    baris = ["== DIAGNOSA MEMORI (?diag=1) ==",
+             f"objek Python hidup: {d['total']:,}".replace(",", "."),
+             f"MetaData hidup: {d['metadata']} (normal 1)   Table hidup: {d['table']} (normal 12)   isi cache kueri engine: {d['cache_kueri']}",
+             "jenis objek terbanyak: " + ", ".join(f"{n} {c:,}".replace(",", ".") for n, c in d["terbanyak"])]
+    return "\n".join(baris)
