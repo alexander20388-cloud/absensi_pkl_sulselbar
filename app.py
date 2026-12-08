@@ -84,6 +84,7 @@ GEDUNG_COORD = {
 }
 
 RADIUS_METER = 300  # toleransi jarak dari titik gedung (meter)
+TOLERANSI_AKURASI_MAKS = 100  # jarak boleh dikurangi ketelitian GPS, maksimal segini (meter)
 MAKS_AKURASI_METER = 200  # absen ditolak bila ketelitian GPS perangkat lebih buruk dari ini (BUKAN toleransi jarak; itu RADIUS_METER)
 
 # Pembatasan percobaan login: setelah MAKS_GAGAL_LOGIN kali salah berturut-turut (dalam jendela KUNCI_LOGIN_MENIT menit),
@@ -1384,10 +1385,11 @@ def jarak_meter(lat1, lon1, lat2, lon2):
     return R * 2 * atan2(sqrt(a), sqrt(1 - a))
 
 
-def cek_lokasi(lat, lon, gedung):
+def cek_lokasi(lat, lon, gedung, akurasi=None):
     target = GEDUNG_COORD[gedung]
     jarak = jarak_meter(lat, lon, target[0], target[1])
-    return jarak <= RADIUS_METER, jarak
+    bonus = min(akurasi, TOLERANSI_AKURASI_MAKS) if akurasi else 0
+    return (jarak - bonus) <= RADIUS_METER, jarak
 
 
 CSS_TABEL_RAPI = """<style>
@@ -2856,7 +2858,7 @@ def proses_absen(eng, nama, peserta, jenis, foto_bytes, lat, lon, akurasi=None, 
     if not wajah_ok:
         return _hasil("error", f"📷 {pesan_wajah} Ambil foto lagi.", alasan="wajah")
 
-    cocok, jarak = cek_lokasi(lat, lon, gedung)
+    cocok, jarak = cek_lokasi(lat, lon, gedung, akurasi)
     status = "berhasil" if cocok else "gagal_lokasi"
     awal = awal and cocok                                        # hanya absen pulang awal yang berhasil yang perlu ditinjau
     uang = UANG_MAKAN if (cocok and jenis == "pulang" and not awal) else 0   # uang makan didapat saat absen PULANG (pulang awal: setelah disetujui admin)
