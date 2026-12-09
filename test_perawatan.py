@@ -84,3 +84,25 @@ def test_kunci_dipegang_sesi_lain_dilewati():
         assert R._status["jendela_terakhir"] is None                  # belum ditandai: sesi pemegang kunci yang akan menjalankannya
     finally:
         R._kunci.release()
+
+
+def test_setel_alokator_sekali_dan_aman(monkeypatch):
+    monkeypatch.setattr(R, "_status", {"jendela_terakhir": None, "alokator": None, "trim_jalan": False})
+    ok = R.setel_alokator()
+    assert ok in (True, False)                       # True di glibc; False di tempat lain (mis. musl/Windows): tidak boleh melempar galat
+    assert R.setel_alokator() == ok                  # panggilan kedua mengembalikan hasil yang sama tanpa menyetel ulang
+
+
+def test_trim_berkala_hanya_satu_thread(monkeypatch):
+    import threading
+    monkeypatch.setattr(R, "_status", {"jendela_terakhir": None, "alokator": None, "trim_jalan": False})
+    monkeypatch.setattr(R, "JEDA_TRIM_DETIK", 3600)
+    sebelum = threading.active_count()
+    assert R.mulai_trim_berkala() is True
+    assert R.mulai_trim_berkala() is False
+    assert threading.active_count() == sebelum + 1
+
+
+def test_mulai_perawatan_memori_ringkasan(monkeypatch):
+    monkeypatch.setattr(R, "_status", {"jendela_terakhir": None, "alokator": True, "trim_jalan": True})
+    assert R.mulai_perawatan_memori() == {"alokator": True, "trim_berkala": False}

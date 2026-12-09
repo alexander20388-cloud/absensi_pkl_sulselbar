@@ -113,6 +113,8 @@ database, dan reset ringan terakhir. Angka dibaca dari cgroup container; batasny
 di `pemantau.py` bila Streamlit mengubahnya). CPU adalah rata-rata sekitar 5 detik terakhir, jadi lonjakan singkat tampak lebih kecil dari aslinya.
 Riwayat hilang saat aplikasi di-reboot atau tidur.
 
+Bagian RAM/CPU/pengunjung **diperbarui otomatis tiap 5 detik** (hanya potongan panel itu yang dijalankan ulang, tanpa kueri database; sekitar 5-15 ms CPU per pembaruan, jadi tutup tab `?debug=1` bila tidak dipakai). Rincian kueri ada di kotak kecil "kueri" di pojok kiri atas.
+
 Panel juga menampilkan **jumlah tab terbuka** (puncak dan grafiknya) serta yang **aktif berinteraksi 5 menit terakhir** (per peran: peserta, admin, belum login; jumlah peserta berbeda; HP vs komputer). Ini dihitung per tab/sesi, bukan per perangkat: satu HP dengan dua tab dihitung dua kali, dan tab yang dibiarkan diam terhitung "terbuka" tetapi tidak "aktif". Jumlah tab memakai API internal Streamlit; bila versi Streamlit mengubahnya, panel menulis "tidak terbaca" dan sisanya tetap jalan.
 
 **Reset ringan (`perawatan.py`).** Bukan reboot: menutup koneksi database yang menganggur, mengosongkan cache data, dan mengembalikan memori bebas ke sistem.
@@ -122,3 +124,31 @@ Ubah jam di `JENDELA_RESET`.
 
 **Jadwal robot (`.github/workflows/jaga-aktif.yml`).** Selain tiap 6 jam: 05.30 dan 16.00 WITA (pemanasan), 06.20 dan 16.20 WITA (pemicu reset ringan).
 Jadwal GitHub sering telat beberapa menit. Reboot manual sekitar 05.45 tetap dianjurkan sampai pemantau menunjukkan hasilnya.
+
+
+## 9. Memori yang menumpuk (RAM naik terus walau sepi)
+
+**Gejala:** RAM proses naik dari sekitar 300 MB ke 700+ MB dalam beberapa jam dan tidak turun saat sepi; reset ringan hanya melepas belasan MB.
+
+**Penyebab yang ditemukan di kode:** `app.py` dijalankan ulang tiap interaksi, dan dulu `MetaData()` serta 12 `Table()` didefinisikan langsung di dalamnya, sehingga
+tiap interaksi membuat objek tabel baru. SQLAlchemy memakai objek tabel itu sebagai bagian dari kunci cache kueri (`engine._compiled_cache`), jadi (1) setiap
+kueri dikompilasi ulang tiap interaksi, dan (2) cache menahan tabel lama beserta seluruh skemanya di memori. Karena itu memori tidak bisa dibebaskan oleh gc atau
+reset ringan. Tabel sekarang ada di `skema_db.py` (diimpor sekali per proses). Ini dugaan kuat dari cara kerja SQLAlchemy, belum terbukti di server asli: buktikan
+dengan diagnosa di bawah.
+
+**Cara membuktikan:** buka `?debug=1&diag=1`, lalu buka kotak "kueri" di kiri atas. Baris "MetaData hidup" dan "Table hidup" normalnya 1 dan 12. Sebelum perbaikan
+angkanya akan jauh lebih besar dan naik tiap interaksi (muat ulang beberapa kali dan lihat). Sesudah perbaikan harus 1 dan 12 dan tetap. Diagnosa ini mahal
+(sekitar 0,2-0,5 detik), jadi hanya jalan saat `diag=1` dan hanya sekali per muat halaman.
+
+**Menambah tabel baru:** tambahkan di `skema_db.py`, daftarkan namanya di blok `from skema_db import (...)` di `app.py`, lalu naikkan `VERSI_SKEMA_DB`.
+Jangan menulis `Table(...)` di `app.py`.
+
+
+## 10. RAM naik bertahap setelah jam sibuk dan tidak turun
+
+Setelah perbaikan bagian 9, jumlah objek Python datar (sekitar 206 ribu, MetaData 3, Table 27, cache kueri di bawah 50) tetapi RAM proses masih naik
+bertahap sesudah tiap jam sibuk (sekitar 410 -> 540 -> 666 MB) dan tidak turun. Itu bukan objek yang menumpuk: itu memori yang sudah dibebaskan program tetapi
+masih ditahan alokator glibc (tiap sesi Streamlit memakai thread sendiri, tiap thread dapat tumpukan sendiri, dan serpihan buffer foto tertahan di dalamnya).
+`perawatan.mulai_perawatan_memori()` membatasi jumlah tumpukan (`M_ARENA_MAX=2`), selalu memetakan blok >= 256 KB sendiri (`M_MMAP_THRESHOLD`), dan meminta
+glibc mengembalikan memori bebas tiap 5 menit. Panel `?debug=1&diag=1` kini menampilkan "tumpukan malloc: dipakai X MB | bebas tapi tertahan Y MB": bila Y
+besar, memori itu tertahan alokator (bisa dikembalikan); bila X besar, memang masih dipegang program.

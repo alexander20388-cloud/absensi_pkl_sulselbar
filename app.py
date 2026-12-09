@@ -7591,6 +7591,7 @@ def main():
     # Pemantau RAM/CPU (thread latar, sekali per proses) dan reset ringan terjadwal 06.20 / 16.20 WITA (lihat perawatan.py). Keduanya tidak
     # boleh sampai mengganggu aplikasi, jadi galat apa pun diabaikan.
     try:
+        perawatan.mulai_perawatan_memori()        # setel alokator glibc + trim berkala (lihat perawatan.py)
         pemantau.atur_penghitung_sesi(_hitung_sesi_terhubung)
         pemantau.mulai_sampler()
         perawatan.jalankan_jika_waktunya(datetime.now(WITA), eng, bersihkan_cache=st.cache_data.clear)

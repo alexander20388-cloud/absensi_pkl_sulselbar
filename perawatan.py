@@ -32,7 +32,7 @@ TELAT_MAKS_MENIT = 30
 
 _log = logging.getLogger("absensi")
 _kunci = threading.Lock()
-_status = {"jendela_terakhir": None}
+_status = {"jendela_terakhir": None, "alokator": None, "trim_jalan": False}
 _riwayat: deque = deque(maxlen=20)
 
 
@@ -118,3 +118,53 @@ def _fmt(v):
 def riwayat_reset():
     """Daftar hasil reset terbaru (terlama dulu), untuk panel debug."""
     return list(_riwayat)
+
+
+# --- Penyetelan alokator memori (glibc) -----------------------------------------------------------------------------------------------
+# Gejala: RAM proses naik bertahap setelah jam sibuk dan tidak turun, padahal jumlah objek Python datar. Penyebabnya bukan objek yang
+# menumpuk, melainkan memori yang sudah dibebaskan program tetapi masih ditahan alokator glibc: tiap sesi Streamlit berjalan di thread
+# sendiri dan glibc memberi tiap thread tumpukan (arena) sendiri, sedangkan buffer foto yang besar bisa masuk tumpukan itu (bukan dipetakan
+# langsung) sehingga serpihannya tidak bisa dikembalikan ke sistem. Dua setelan di bawah mengurangi itu: jumlah arena dibatasi, dan blok
+# >= 256 KB selalu dipetakan sendiri (mmap) sehingga langsung dikembalikan saat dibebaskan. Pada uji tiruan (12 thread memproses foto) memori
+# yang tertahan turun sekitar separuh. Tidak mengubah perilaku program; hanya cara glibc mengelola memori.
+M_ARENA_MAX = -8
+M_MMAP_THRESHOLD = -3
+JEDA_TRIM_DETIK = 300
+
+
+def setel_alokator():
+    """Setel glibc sekali per proses. Mengembalikan True bila berhasil, False bila bukan glibc / gagal. Aman dipanggil berulang."""
+    if _status["alokator"] is not None:
+        return _status["alokator"]
+    try:
+        libc = ctypes.CDLL("libc.so.6")
+        ok = libc.mallopt(M_ARENA_MAX, 2) == 1 and libc.mallopt(M_MMAP_THRESHOLD, 256 * 1024) == 1
+    except Exception:
+        ok = False
+    _status["alokator"] = ok
+    return ok
+
+
+def _trim_loop():
+    import time
+    while True:
+        time.sleep(JEDA_TRIM_DETIK)
+        _malloc_trim()
+
+
+def mulai_trim_berkala():
+    """Thread latar yang tiap 5 menit meminta glibc mengembalikan memori bebas ke sistem (sekali per proses). True bila baru dimulai."""
+    with _kunci_trim:
+        if _status["trim_jalan"]:
+            return False
+        _status["trim_jalan"] = True
+    threading.Thread(target=_trim_loop, name="perawatan-trim", daemon=True).start()
+    return True
+
+
+_kunci_trim = threading.Lock()
+
+
+def mulai_perawatan_memori():
+    """Dipanggil dari app.py di tiap eksekusi skrip; hanya bekerja pada panggilan pertama per proses."""
+    return {"alokator": setel_alokator(), "trim_berkala": mulai_trim_berkala()}

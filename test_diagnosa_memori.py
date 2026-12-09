@@ -19,3 +19,17 @@ def test_diagnosa_membaca_ukuran_cache_engine():
         _compiled_cache = {1: 1, 2: 2, 3: 3}
 
     assert D.diagnosa_objek(Eng())["cache_kueri"] == 3
+
+
+def test_info_malloc_bentuk_aman():
+    m = D.info_malloc()
+    assert m is None or set(m) == {"dipakai_mb", "bebas_tertahan_mb", "mmap_mb", "tumpukan_mb"}
+    if m:
+        assert m["dipakai_mb"] >= 0 and m["bebas_tertahan_mb"] >= 0
+
+
+def test_teks_diagnosa_memuat_baris_malloc_dan_blok():
+    d = D.diagnosa_objek()
+    teks = D.teks_diagnosa(d)
+    assert "blok memori Python" in teks
+    assert ("tumpukan malloc" in teks) == (d["malloc"] is not None)
