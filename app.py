@@ -2945,9 +2945,6 @@ def proses_tidak_hadir(eng, nama, jenis, tgl, alasan, now=None, kategori=None, f
         if kategori == "sebentar":
             if tanggal != hari_ini:
                 return _hasil("error", "Izin sebentar hanya untuk hari ini. Untuk tanggal lain pilih Izin tidak masuk.")
-            if not sudah_berhasil(eng, nama, tanggal, "masuk"):
-                return _hasil("warning", "Izin sebentar hanya untuk yang sudah absen masuk hari ini. Kalau tidak datang sama sekali, "
-                                         "pilih Izin tidak masuk.")
             if sudah_berhasil(eng, nama, tanggal, "pulang"):
                 return _hasil("warning", "Kamu sudah absen pulang hari ini, jadi tidak perlu izin sebentar.")
         elif sudah_berhasil(eng, nama, tanggal, "masuk"):
@@ -3065,14 +3062,11 @@ def _form_tidak_hadir(eng, nama, now, jenis, peserta=None, sh=None):
     kategori_label = st.selectbox("Jenis izin", list(KATEGORI_IZIN.values()), key="izin_kategori", on_change=_senyap)
     kategori = next(k for k, v in KATEGORI_IZIN.items() if v == kategori_label)
     if kategori == "sebentar":
-        if sh is not None and sh["masuk"] is None:
-            st.warning("Kamu belum absen masuk hari ini. Kalau tidak datang sama sekali, pilih Izin tidak masuk.")
-            return
         if sh is not None and sh["pulang"] is not None:
             st.warning("Kamu sudah absen pulang hari ini, jadi tidak perlu izin sebentar.")
             return
         tgl = now.date()
-        st.caption(f"Keluar sebentar hari ini, {tgl_indonesia(tgl)}. Tetap absen pulang seperti biasa.")
+        st.caption(f"Keluar sebentar hari ini, {tgl_indonesia(tgl)}. Boleh diajukan sebelum atau sesudah absen masuk; tetap absen masuk dan pulang seperti biasa.")
     else:
         st.caption("Tidak datang sama sekali. Di laporan tercatat Izin beserta alasanmu.")
         tgl = st.date_input(
