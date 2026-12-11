@@ -4500,6 +4500,7 @@ def detail_absensi_peserta(df, nama):
         pulang = g[(g["jenis"] == "pulang") & (g["status"] == "berhasil")]
         izin_g, cuti_g = g[g["jenis"] == "izin"], g[g["jenis"] == "cuti"]
         tanda_izin, jam_izin = "", ""                               # untuk tombol foto izin di tabel detail
+        ket_sebentar, ket_th = "-", "-"                             # kolom tabel detail: Izin sebentar / Izin tidak hadir
         if not izin_g.empty:
             jam_izin = str(izin_g["jam"].iloc[0])[:5]
         if not masuk.empty:
@@ -4514,6 +4515,7 @@ def detail_absensi_peserta(df, nama):
                 tanda_izin = "sebentar"
                 al = izin_g["alasan"].iloc[0]
                 ket = f"Izin: {al.strip()}" if isinstance(al, str) and al.strip() else "Izin"
+                ket_sebentar = al.strip() if isinstance(al, str) and al.strip() else "Izin"
         elif not izin_g.empty or not cuti_g.empty:
             status = "Izin: Tidak Hadir"
             izin_th += 1
@@ -4521,6 +4523,7 @@ def detail_absensi_peserta(df, nama):
             jam, jarak = "", None
             alasan = (izin_g if not izin_g.empty else cuti_g)["alasan"].iloc[0]
             ket = alasan if isinstance(alasan, str) and alasan.strip() else "-"
+            ket_th = ket
         else:
             continue
         if not pulang.empty and "tinjau_status" in pulang.columns:
@@ -4535,10 +4538,11 @@ def detail_absensi_peserta(df, nama):
             "_tgl": tgl_iso, "Tanggal": date.fromisoformat(tgl_iso).strftime("%d/%m/%Y"),
             "Absen masuk": jam[:5] if jam else "-", "Status": status,
             "Jarak (m)": "-" if jarak is None or pd.isna(jarak) else str(int(round(jarak))), "Keterangan": ket,
+            "Izin sebentar": ket_sebentar, "Izin tidak hadir": ket_th,
             "Absen pulang": pulang["jam"].iloc[0][:5] if not pulang.empty else "-", "Uang makan": _rp(uang_hari),
             "_izin": tanda_izin, "_jam_izin": jam_izin,
         })
-    kolom = ["_tgl", "Tanggal", "Absen masuk", "Status", "Jarak (m)", "Keterangan", "Absen pulang", "Uang makan", "_izin", "_jam_izin"]
+        kolom = ["_tgl", "Tanggal", "Absen masuk", "Status", "Jarak (m)", "Keterangan", "Izin sebentar", "Izin tidak hadir", "Absen pulang", "Uang makan", "_izin", "_jam_izin"]
     return pd.DataFrame(baris, columns=kolom), {"hadir": hadir, "terlambat": telat, "izin": izin, "izin_th": izin_th, "uang": uang}
 
 
@@ -4698,8 +4702,8 @@ def _tabel_detail_absen(eng, nama, tabel, izin_foto=frozenset()):
     """Tabel detail absensi satu peserta. Di kolom 'Absen masuk' dan 'Absen pulang', jam diikuti tombol kamera kecil di tepi kanan
     sel: ditekan, foto absen itu muncul di pop-up. Yang bisa ditekan hanya ikon kameranya, bukan jamnya.
     Izin berfoto juga punya tombol kamera di samping kanan tulisan izin: kolom Status (Izin: Tidak Hadir) atau Keterangan (izin sebentar)."""
-    lebar = [1, 3, 3, 3, 2, 4, 3, 3]
-    judul = ["No", "Tanggal", "Absen masuk", "Status", "Jarak (m)", "Keterangan", "Absen pulang", "Uang makan"]
+    lebar = [1, 3, 3, 3, 2, 4, 4, 3, 3]
+    judul = ["No", "Tanggal", "Absen masuk", "Status", "Jarak (m)", "Izin sebentar", "Izin tidak hadir", "Absen pulang", "Uang makan"]
     with st.container(key="detail_tabel", height=min(420, 44 + 40 * len(tabel))):
         for kol, t in zip(st.columns(lebar), judul):
             kol.markdown(f'<div class="rk-h rk-wrap">{t}</div>', unsafe_allow_html=True)
@@ -4707,20 +4711,19 @@ def _tabel_detail_absen(eng, nama, tabel, izin_foto=frozenset()):
             kol = st.columns(lebar, vertical_alignment="center")
             kol[0].markdown(f'<div class="rk-v">{i}</div>', unsafe_allow_html=True)
             kol[1].markdown(f'<div class="rk-v">{r["Tanggal"]}</div>', unsafe_allow_html=True)
-            for k, jenis, kunci in ((kol[2], "masuk", "Absen masuk"), (kol[6], "pulang", "Absen pulang")):
+            for k, jenis, kunci in ((kol[2], "masuk", "Absen masuk"), (kol[7], "pulang", "Absen pulang")):
                 jam = r[kunci]
                 k.markdown(f'<div class="rk-v">{jam}</div>', unsafe_allow_html=True)
                 if jam != "-" and k.button("", key=f"dt_{jenis}_{r['_tgl']}", icon=":material/photo_camera:"):
                     _popup_foto_absen(eng, nama, r["_tgl"], jenis, jam)
             ada_foto_izin = bool(r["_izin"]) and r["_tgl"] in izin_foto
             kol[3].markdown(f'<div class="rk-v">{esc(r["Status"])}</div>', unsafe_allow_html=True)
-            if ada_foto_izin and r["_izin"] == "tidak_hadir" and kol[3].button("", key=f"dt_izin_{r['_tgl']}", icon=":material/photo_camera:"):
-                _popup_foto_absen(eng, nama, r["_tgl"], "izin", r["_jam_izin"])
             kol[4].markdown(f'<div class="rk-v">{r["Jarak (m)"]}</div>', unsafe_allow_html=True)
-            kol[5].markdown(f'<div class="rk-v rk-kiri">{esc(r["Keterangan"])}</div>', unsafe_allow_html=True)
-            if ada_foto_izin and r["_izin"] == "sebentar" and kol[5].button("", key=f"dt_izin_{r['_tgl']}", icon=":material/photo_camera:"):
-                _popup_foto_absen(eng, nama, r["_tgl"], "izin", r["_jam_izin"])
-            kol[7].markdown(f'<div class="rk-v">{r["Uang makan"]}</div>', unsafe_allow_html=True)
+            for k, tanda in ((kol[5], "sebentar"), (kol[6], "tidak_hadir")):
+                k.markdown(f'<div class="rk-v rk-kiri">{esc(r["Izin sebentar" if tanda == "sebentar" else "Izin tidak hadir"])}</div>', unsafe_allow_html=True)
+                if ada_foto_izin and r["_izin"] == tanda and k.button("", key=f"dt_izin_{tanda}_{r['_tgl']}", icon=":material/photo_camera:"):
+                    _popup_foto_absen(eng, nama, r["_tgl"], "izin", r["_jam_izin"])
+            kol[8].markdown(f'<div class="rk-v">{r["Uang makan"]}</div>', unsafe_allow_html=True)
 
 
 def _halaman_detail_rekap(eng, df, nama, tahun, bulan):
