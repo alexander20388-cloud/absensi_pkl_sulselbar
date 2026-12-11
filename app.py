@@ -4154,19 +4154,20 @@ CSS_REKAP = """
 .rk-v { font-size: 12.5px; color: var(--navy); text-align: center; white-space: nowrap; }
 .rk-sub { font-size: 12px; color: var(--muted); }
 /* tabel detail absensi: lebar tiap kolom, tombol jam (foto), keterangan rata kiri */
-.st-key-detail_tabel [data-testid="stHorizontalBlock"] { min-width: 600px; }
+.st-key-detail_tabel [data-testid="stHorizontalBlock"] { min-width: 700px; }
 .st-key-detail_tabel :is([data-testid="stColumn"], [data-testid="column"]):nth-child(1) { flex: 0.5 1 0 !important; }
 .st-key-detail_tabel :is([data-testid="stColumn"], [data-testid="column"]):nth-child(2) { flex: 1.4 1 0 !important; }
 .st-key-detail_tabel :is([data-testid="stColumn"], [data-testid="column"]):nth-child(3) { flex: 1.5 1 0 !important; }
 .st-key-detail_tabel :is([data-testid="stColumn"], [data-testid="column"]):nth-child(4) { flex: 2 1 0 !important; }
 .st-key-detail_tabel :is([data-testid="stColumn"], [data-testid="column"]):nth-child(5) { flex: 0.9 1 0 !important; }
 .st-key-detail_tabel :is([data-testid="stColumn"], [data-testid="column"]):nth-child(6) { flex: 2 1 0 !important; }
-.st-key-detail_tabel :is([data-testid="stColumn"], [data-testid="column"]):nth-child(7) { flex: 1.5 1 0 !important; }
-.st-key-detail_tabel :is([data-testid="stColumn"], [data-testid="column"]):nth-child(8) { flex: 1.4 1 0 !important; }
+.st-key-detail_tabel :is([data-testid="stColumn"], [data-testid="column"]):nth-child(7) { flex: 2 1 0 !important; }
+.st-key-detail_tabel :is([data-testid="stColumn"], [data-testid="column"]):nth-child(8) { flex: 1.5 1 0 !important; }
+.st-key-detail_tabel :is([data-testid="stColumn"], [data-testid="column"]):nth-child(9) { flex: 1.4 1 0 !important; }
 /* kolom absen masuk/pulang: jam di tengah, tombol kamera kecil (hanya ikonnya yang bisa ditekan) di tepi kanan sel */
-.st-key-detail_tabel :is([data-testid="stColumn"], [data-testid="column"]):is(:nth-child(3), :nth-child(4), :nth-child(6), :nth-child(7)) > [data-testid="stVerticalBlock"] { flex-direction: row !important; align-items: center !important; justify-content: center; gap: 4px !important; flex-wrap: nowrap !important; width: 100%; }
-.st-key-detail_tabel :is([data-testid="stColumn"], [data-testid="column"]):is(:nth-child(3), :nth-child(4), :nth-child(6), :nth-child(7)) > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"]:has(.rk-v) { flex: 1 1 auto; width: auto !important; min-width: 0; }
-.st-key-detail_tabel :is([data-testid="stColumn"], [data-testid="column"]):is(:nth-child(3), :nth-child(4), :nth-child(6), :nth-child(7)) > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"]:has(button) { flex: 0 0 26px; width: 26px !important; }
+.st-key-detail_tabel :is([data-testid="stColumn"], [data-testid="column"]):is(:nth-child(3), :nth-child(6), :nth-child(7), :nth-child(8)) > [data-testid="stVerticalBlock"] { flex-direction: row !important; align-items: center !important; justify-content: center; gap: 4px !important; flex-wrap: nowrap !important; width: 100%; }
+.st-key-detail_tabel :is([data-testid="stColumn"], [data-testid="column"]):is(:nth-child(3), :nth-child(6), :nth-child(7), :nth-child(8)) > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"]:has(.rk-v) { flex: 1 1 auto; width: auto !important; min-width: 0; }
+.st-key-detail_tabel :is([data-testid="stColumn"], [data-testid="column"]):is(:nth-child(3), :nth-child(6), :nth-child(7), :nth-child(8)) > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"]:has(button) { flex: 0 0 26px; width: 26px !important; }
 /* kolom Status: teks (mis. "Izin: Tidak Hadir") boleh turun baris supaya tidak terpotong tombol kamera di sebelahnya */
 .st-key-detail_tabel :is([data-testid="stColumn"], [data-testid="column"]):nth-child(4) .rk-v { white-space: normal; line-height: 1.25; word-break: break-word; }
 .st-key-detail_tabel :is([data-testid="stColumn"], [data-testid="column"]):nth-child(4) [data-testid="stMarkdownContainer"] { overflow: visible; }
