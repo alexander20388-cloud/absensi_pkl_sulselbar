@@ -28,9 +28,27 @@ def masuk(eng):
     return p
 
 
-def test_izin_sebentar_butuh_absen_masuk(eng_kosong):
+def test_izin_sebentar_boleh_sebelum_absen_masuk(eng_kosong):
+    """Aturan sekarang: izin sebentar boleh diajukan sebelum absen masuk (dulu wajib sudah absen masuk). Tetap hanya hari ini dan wajib foto."""
     h = A.proses_tidak_hadir(eng_kosong, "P0", "izin", SENIN, "ke kampus", now=jam(10), kategori="sebentar", foto_bytes=b"x")
-    assert h["level"] == "warning" and "sudah absen masuk" in h["pesan"]
+    assert h["level"] == "success" and "Izin sebentar" in h["pesan"]
+    baris = [r for r in A.get_absensi_hari_foto(eng_kosong, "2026-11-09") if r["jenis"] == "izin"]
+    assert len(baris) == 1
+
+
+def test_izin_sebentar_sebelum_masuk_tidak_menghalangi_absen_masuk(eng_kosong):
+    """Izin sebentar yang diajukan lebih dulu tidak boleh membuat absen masuk setelahnya ditolak."""
+    h = A.proses_tidak_hadir(eng_kosong, "P0", "izin", SENIN, "ke kampus", now=jam(7, 10), kategori="sebentar", foto_bytes=b"x")
+    assert h["level"] == "success"
+    masuk(eng_kosong)                                    # helper ini menegaskan proses_absen masuk berhasil
+
+
+def test_izin_sebentar_sebelum_masuk_tetap_wajib_foto_dan_hanya_hari_ini(eng_kosong):
+    tanpa_foto = A.proses_tidak_hadir(eng_kosong, "P0", "izin", SENIN, "ke kampus", now=jam(10), kategori="sebentar")
+    assert tanpa_foto["level"] == "error" and "Foto" in tanpa_foto["pesan"]
+    besok = A.proses_tidak_hadir(eng_kosong, "P0", "izin", date(2026, 11, 10), "ke kampus", now=jam(10), kategori="sebentar",
+                                 foto_bytes=b"x")
+    assert besok["level"] == "error" and "hari ini" in besok["pesan"]
 
 
 def test_izin_sebentar_berhasil_di_luar_gedung_dan_foto_tersimpan(eng_kosong):

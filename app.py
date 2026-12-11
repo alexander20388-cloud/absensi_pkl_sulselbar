@@ -10,7 +10,7 @@ Fitur:
 - Jam absen: masuk 06:00-12:30 (sampai 08:00 tidak terlambat, lewat itu terlambat), pulang terbuka setelah absen masuk sampai 18:00 (WITA).
   Uang makan didapat saat absen pulang, termasuk yang masuknya terlambat.
   Pulang SEBELUM 16:50 = pulang awal: wajib mengisi alasan, uang makan menunggu persetujuan admin (Rekap > Pulang Awal).
-  Izin: pilih "Izin sebentar" (hari ini, wajib sudah absen masuk, belum pulang) atau "Izin tidak masuk" (hari ini sampai 30 hari ke depan,
+  Izin: pilih "Izin sebentar" (hari ini, boleh sebelum atau sesudah absen masuk, belum pulang) atau "Izin tidak masuk" (hari ini sampai 30 hari ke depan,
   belum absen masuk). Keduanya wajib alasan + foto wajah, tetapi foto boleh di mana saja (tanpa cek radius gedung).
   Izin tidak masuk = di Excel satu baris penuh "Izin: alasan"; izin sebentar = tetap hadir, alasan di kolom Izin.
   Pilihan Cuti sudah dihapus dari halaman absen (catatan cuti lama tetap terbaca di rekap).
@@ -2913,8 +2913,8 @@ KATEGORI_IZIN = {"sebentar": "Izin sebentar", "tidak_masuk": "Izin tidak masuk"}
 def proses_tidak_hadir(eng, nama, jenis, tgl, alasan, now=None, kategori=None, foto_bytes=None,
                        lat=None, lon=None, akurasi=None, gedung=None):
     """Izin / cuti (tgl = date). Aturan bersama untuk website dan aplikasi native.
-    kategori (hanya untuk izin dari form): 'sebentar' = keluar sebentar di hari yang sama, wajib sudah absen masuk dan belum
-    absen pulang; 'tidak_masuk' = tidak datang sama sekali (hari ini atau sampai 30 hari ke depan), tidak boleh sudah
+    kategori (hanya untuk izin dari form): 'sebentar' = keluar sebentar di hari yang sama, boleh diajukan sebelum atau sesudah absen masuk,
+    selama belum absen pulang; 'tidak_masuk' = tidak datang sama sekali (hari ini atau sampai 30 hari ke depan), tidak boleh sudah
     absen masuk hari itu. Keduanya wajib foto berwajah (foto_bytes) tetapi TIDAK wajib di dalam area gedung: lokasi
     (lat/lon) hanya dicatat bila ada. kategori=None = perilaku lama tanpa foto (cuti, data lama, tes)."""
     label = jenis.capitalize()
@@ -3057,7 +3057,7 @@ def _form_absen(eng, nama, peserta, jenis, now, sh):
 
 
 def _form_tidak_hadir(eng, nama, now, jenis, peserta=None, sh=None):
-    """Form izin: pilih Izin sebentar (keluar sebentar, sudah absen masuk) atau Izin tidak masuk (tidak datang), isi alasan,
+    """Form izin: pilih Izin sebentar (keluar sebentar hari ini, sebelum atau sesudah absen masuk) atau Izin tidak masuk (tidak datang), isi alasan,
     lalu ambil foto. Foto wajib berwajah tetapi boleh di mana saja (tidak harus di dalam area gedung)."""
     kategori_label = st.selectbox("Jenis izin", list(KATEGORI_IZIN.values()), key="izin_kategori", on_change=_senyap)
     kategori = next(k for k, v in KATEGORI_IZIN.items() if v == kategori_label)
