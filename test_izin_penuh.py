@@ -83,3 +83,22 @@ def test_excel_izin_tanpa_masuk_jadi_baris_penuh_seperti_cuti(data):
     assert ws[f"C{r_izin}"].value == "Izin: sakit demam" and f"C{r_izin}:G{r_izin}" in merged
     assert "Tidak hadir" not in str(ws[f"C{r_izin}"].value)
     assert ws[f"F{r_datang}"].value == "ke kampus sebentar" and f"C{r_datang}:G{r_datang}" not in merged   # datang + izin: baris biasa
+
+
+@pytest.mark.skipif(not __import__("os").path.exists(A.TEMPLATE_PATH), reason="template_absen.xlsx tidak ada")
+def test_excel_warna_baris_izin_kuning_alpa_merah_hadir_putih(data):
+    """Hadir (tepat waktu / terlambat) = putih; izin sebentar & izin tidak masuk = kuning; tidak ada kabar (alpa) = merah."""
+    df = A.get_absensi_bulan(data, 2026, 11)
+    isi = A.excel_template_bytes(data, df, 2026, 11, ["P0"])
+    ws = openpyxl.load_workbook(io.BytesIO(isi)).worksheets[0]
+    baris = {ws[f"B{r}"].value.date(): r for r in range(8, 40) if isinstance(ws[f"B{r}"].value, datetime)}
+
+    def warna(tgl, kolom="B"):
+        return ws[f"{kolom}{baris[tgl]}"].fill.start_color.rgb[-6:]
+
+    assert warna(date(2026, 11, 9)) == "FFFFFF"                  # hadir tepat waktu
+    assert warna(date(2026, 11, 10)) == "FFFF00"                 # izin tidak masuk
+    assert warna(date(2026, 11, 11)) == "FFFF00"                 # izin sebentar (masuk 08:05, terlambat)
+    assert warna(date(2026, 11, 11), "G") == "FFFF00"
+    assert warna(date(2026, 11, 12)) == "FF0000"                 # tidak ada kabar
+    assert ws[f"C{baris[date(2026, 11, 12)]}"].value == "Tidak hadir"
