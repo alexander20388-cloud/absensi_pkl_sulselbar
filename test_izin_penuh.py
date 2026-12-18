@@ -93,9 +93,11 @@ def test_excel_warna_baris_izin_kuning_alpa_merah_hadir_putih(data):
     ws = openpyxl.load_workbook(io.BytesIO(isi)).worksheets[0]
     baris = {ws[f"B{r}"].value.date(): r for r in range(8, 40) if isinstance(ws[f"B{r}"].value, datetime)}
 
-    def warna(tgl, kolom="B"):
+    def warna(tgl, kolom="C"):
         return ws[f"{kolom}{baris[tgl]}"].fill.start_color.rgb[-6:]
 
+    assert ws[f"B{baris[date(2026, 11, 10)]}"].fill.fill_type is None   # kolom Tanggal tidak diwarnai
+    assert warna(date(2026, 11, 14)) == "92D050"                 # Sabtu = libur = hijau
     assert warna(date(2026, 11, 9)) == "FFFFFF"                  # hadir tepat waktu
     assert warna(date(2026, 11, 10)) == "FFFF00"                 # izin tidak masuk
     assert warna(date(2026, 11, 11)) == "FFFF00"                 # izin sebentar (masuk 08:05, terlambat)
