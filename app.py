@@ -1538,14 +1538,16 @@ def _salin_gaya(src, dst, nilai=None):
         dst.value = nilai
 
 
-# Warna baris rekap Excel: kuning = izin (sebentar / tidak masuk), merah = alpa (tidak ada kabar), putih = hadir (tepat waktu maupun terlambat).
+# Warna baris rekap Excel (kolom C..G, kolom Tanggal tidak diwarnai): kuning = izin (sebentar / tidak masuk), merah = alpa (tidak ada kabar),
+# hijau = libur (Sabtu/Minggu/tanggal merah), putih = hadir (tepat waktu maupun terlambat).
 ISI_KUNING = PatternFill(fill_type="solid", start_color="FFFF00", end_color="FFFF00")
 ISI_MERAH = PatternFill(fill_type="solid", start_color="FF0000", end_color="FF0000")
+ISI_HIJAU = PatternFill(fill_type="solid", start_color="92D050", end_color="92D050")
 ISI_PUTIH = PatternFill(fill_type="solid", start_color="FFFFFF", end_color="FFFFFF")
 
 
 def _warnai_baris(ws, r, isi):
-    for col in "BCDEFG":
+    for col in "CDEFG":                                       # kolom B (Tanggal) sengaja tidak diwarnai
         ws[f"{col}{r}"].fill = copy(isi)
 
 
@@ -1609,7 +1611,7 @@ def _isi_sheet_peserta(ws, tpl, peserta, hari, pulang, izin, cuti, awal, akhir, 
         else:                                             # satu baris blok: izin (tidak datang) / cuti (data lama) / tidak hadir / libur
             baris(9, r, nilai_ganti=False)
             ws[f"B{r}"].value = tanggal_dt
-            warna = None                                      # None = pakai gaya template (libur / cuti lama)
+            warna = None                                      # None = pakai gaya template (cuti lama)
             if iso in cuti:
                 teks = f"Cuti: {cuti[iso]}"
             elif iso in izin and tgl.weekday() < 5:           # izin tanpa absen masuk = tidak datang: satu baris penuh seperti cuti
@@ -1618,10 +1620,13 @@ def _isi_sheet_peserta(ws, tpl, peserta, hari, pulang, izin, cuti, awal, akhir, 
             else:
                 if tgl.weekday() >= 5:
                     teks = "Libur "
+                    warna = ISI_HIJAU                         # Sabtu/Minggu = hijau
+                elif nama_libur(tgl):
+                    teks = f"Libur: {nama_libur(tgl)}"
+                    warna = ISI_HIJAU                         # tanggal merah = hijau
                 else:
-                    teks = f"Libur: {nama_libur(tgl)}" if nama_libur(tgl) else "Tidak hadir"
-                    if not nama_libur(tgl):
-                        warna = ISI_MERAH                     # alpa (tidak ada kabar) = merah
+                    teks = "Tidak hadir"
+                    warna = ISI_MERAH                         # alpa (tidak ada kabar) = merah
             if warna is not None:
                 _warnai_baris(ws, r, warna)
             if teks.startswith(("Cuti", "Izin: ")):
