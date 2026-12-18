@@ -7286,6 +7286,14 @@ CSS_DASHBOARD = """
 .st-key-adminbody .st-key-kartu_db button::before { font-size: 28px; font-weight: 700; line-height: 1.1; width: 100%; text-align: center; }
 .st-key-adminbody .st-key-kartu_db button > div { width: 100% !important; display: flex; justify-content: center; text-align: center; }
 .st-key-adminbody .st-key-kartu_db button p { font-size: 13px !important; font-weight: 600 !important; color: var(--navy2) !important; margin: 2px 0 0 !important; text-align: center !important; width: 100%; }
+.st-key-adminbody .st-key-kartu_hero button {
+  display: flex !important; flex-direction: row; align-items: center !important; justify-content: flex-start; gap: 18px; text-align: left;
+  width: 100% !important; min-height: 0 !important; height: auto !important; padding: 16px 18px !important;
+  background: var(--tint) !important; border: 0 !important; border-radius: 18px !important; }
+.st-key-adminbody .st-key-kartu_hero button::before { font-size: 40px; font-weight: 700; color: var(--biru); line-height: 1; min-width: 56px; }
+.st-key-adminbody .st-key-kartu_hero button > div { width: auto !important; flex: 1; display: flex; justify-content: flex-start; text-align: left; }
+.st-key-adminbody .st-key-kartu_hero button p { font-size: 17px !important; font-weight: 700 !important; color: var(--navy) !important; margin: 0 !important; text-align: left !important; }
+.st-key-adminbody .st-key-kartu_hero button p::after { content: "Terdaftar di sistem"; display: block; font-size: 12px; font-weight: 400; color: var(--muted); margin-top: 2px; }
 .db-catatan { font-size: 12px; color: var(--muted); margin-top: 12px; line-height: 1.6; }
 @media (max-width: 600px) {
   .db-hero-n { font-size: 34px; } .db-k-n { font-size: 24px; } .db-k { padding: 10px 12px; }
@@ -7380,6 +7388,36 @@ def _daftar_kartu_beranda(eng, r, kode, label):
         tabel_rapi(beri_nomor(d[urut]))
 
 
+def _kosong_jadi_garis(v):
+    """Sel profil yang belum diisi (None / NaN / teks kosong) ditampilkan sebagai garis datar '-'."""
+    if v is None or (isinstance(v, float) and pd.isna(v)) or not str(v).strip():
+        return "-"
+    return str(v).strip()
+
+
+def _daftar_peserta_aktif(eng, label):
+    """Tabel profil semua peserta terdaftar (kotak Peserta Aktif di Beranda admin). Yang belum diisi tampil sebagai '-'."""
+    try:
+        d = list_peserta_lengkap(eng)
+    except SQLAlchemyError as e:
+        st.error(pesan_db(e))
+        return
+    d = d.copy()
+    for k in ("mulai_pkl", "selesai_pkl"):
+        d[k] = d[k].map(lambda v: _fmt_tgl_pkl(v if isinstance(v, str) and v.strip() else None))
+    d = d.rename(columns={
+        "nama": "Nama", "divisi": "Divisi", "gedung": "Gedung", "no_rekening": "No Rek", "universitas": "Universitas/Sekolah",
+        "jurusan": "Jurusan", "kelas_semester": "Kelas/Semester", "mulai_pkl": "Mulai PKL", "selesai_pkl": "Selesai PKL",
+    })
+    urut = ["Nama", "Divisi", "Gedung", "No Rek", "Universitas/Sekolah", "Jurusan", "Kelas/Semester", "Mulai PKL", "Selesai PKL"]
+    d = d[urut].apply(lambda kol: kol.map(_kosong_jadi_garis))
+    st.markdown(f"**{esc(label)} ({len(d)})**")
+    if d.empty:
+        st.caption("Belum ada.")
+    else:
+        tabel_rapi(beri_nomor(d))
+
+
 def halaman_beranda_admin(eng):
     """Beranda admin: peserta aktif + kehadiran hari ini."""
     st.markdown(CSS_DASHBOARD, unsafe_allow_html=True)
@@ -7395,9 +7433,14 @@ def halaman_beranda_admin(eng):
         ("izin", r["izin"], "Izin", "#dcecf7", "#0a5a8f"), ("izin_th", r["izin_th"], "Izin: Tidak Hadir", "#dff3f0", "#0e8a7d"),
         ("belum", r["belum"], r["label_belum"], "#fde2e2" if merah else "#eaf0f5", "#c0392b" if merah else "#3f6785"),
     ]
+    pilih = st.session_state.get("db_kartu")
+    with st.container(key="kartu_hero"):                      # Peserta Aktif: diketuk menampilkan tabel profil semua peserta
+        if st.button("Peserta Aktif", key="kartu_aktif", width="stretch"):
+            st.session_state["db_kartu"] = None if pilih == "aktif" else "aktif"
+            st.rerun()
+    if pilih == "aktif":
+        _daftar_peserta_aktif(eng, "Peserta Aktif")
     html = (
-        f'<div class="db-hero"><div class="db-hero-n">{r["aktif"]}</div>'
-        '<div><div class="db-hero-t">Peserta Aktif</div><div class="db-hero-s">Terdaftar di sistem</div></div></div>'
         '<div class="db-judul"><div class="db-judul-t">Kehadiran Hari Ini</div>'
         f'<div class="db-judul-s">{esc(tgl_indonesia(r["tanggal"]))}</div></div>'
     )
@@ -7416,8 +7459,12 @@ def halaman_beranda_admin(eng):
             st.session_state.menu_admin = "Rekap"
             st.session_state.pop("rekap_detail", None)
             st.rerun()
-    pilih = st.session_state.get("db_kartu")
     css = ["<style>"]
+    cincin_h = "box-shadow: 0 0 0 2px var(--biru) inset !important;" if pilih == "aktif" else "box-shadow: none !important;"
+    css.append(
+        f'.st-key-adminbody .st-key-kartu_hero button {{ {cincin_h} }}'
+        f'.st-key-adminbody .st-key-kartu_hero button::before {{ content: "{r["aktif"]}"; }}'
+    )
     for kode, n, label, bg, fg in kartu:
         cincin = f"box-shadow: 0 0 0 2px {fg} inset !important;" if pilih == kode else "box-shadow: none !important;"
         css.append(
@@ -7441,7 +7488,7 @@ def halaman_beranda_admin(eng):
                 f'Terlambat = absen masuk sesudah {BATAS_TEPAT_WAKTU:%H:%M}. '
                 f'Diperbarui {r["waktu"]} WITA.'
             )
-    if pilih:
+    if pilih and pilih != "aktif":                            # "aktif" sudah ditampilkan tepat di bawah kotaknya
         _daftar_kartu_beranda(eng, r, pilih, {k: lb for k, _, lb, _, _ in kartu}[pilih])
 
 
