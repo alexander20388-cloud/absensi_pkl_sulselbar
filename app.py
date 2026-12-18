@@ -7290,10 +7290,9 @@ CSS_DASHBOARD = """
   display: flex !important; flex-direction: row; align-items: center !important; justify-content: flex-start; gap: 18px; text-align: left;
   width: 100% !important; min-height: 0 !important; height: auto !important; padding: 16px 18px !important;
   background: var(--tint) !important; border: 0 !important; border-radius: 18px !important; }
-.st-key-adminbody .st-key-kartu_hero button::before { font-size: 40px; font-weight: 700; color: var(--biru); line-height: 1; min-width: 56px; }
-.st-key-adminbody .st-key-kartu_hero button > div { width: auto !important; flex: 1; display: flex; justify-content: flex-start; text-align: left; }
+.st-key-adminbody .st-key-kartu_hero button::before { font-size: 40px; font-weight: 700; color: var(--biru); line-height: 1; min-width: 56px; align-self: center; }
+.st-key-adminbody .st-key-kartu_hero button > div { width: auto !important; flex: 1; display: flex; justify-content: flex-start; align-items: center; text-align: left; }
 .st-key-adminbody .st-key-kartu_hero button p { font-size: 17px !important; font-weight: 700 !important; color: var(--navy) !important; margin: 0 !important; text-align: left !important; }
-.st-key-adminbody .st-key-kartu_hero button p::after { content: "Terdaftar di sistem"; display: block; font-size: 12px; font-weight: 400; color: var(--muted); margin-top: 2px; }
 .db-catatan { font-size: 12px; color: var(--muted); margin-top: 12px; line-height: 1.6; }
 @media (max-width: 600px) {
   .db-hero-n { font-size: 34px; } .db-k-n { font-size: 24px; } .db-k { padding: 10px 12px; }
