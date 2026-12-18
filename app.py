@@ -49,7 +49,7 @@ import math
 import openpyxl
 import requests
 import streamlit.components.v1 as components
-from openpyxl.styles import Alignment
+from openpyxl.styles import Alignment, PatternFill
 from openpyxl.worksheet.properties import PageSetupProperties
 import pandas as pd
 import streamlit as st
@@ -1538,6 +1538,17 @@ def _salin_gaya(src, dst, nilai=None):
         dst.value = nilai
 
 
+# Warna baris rekap Excel: kuning = izin (sebentar / tidak masuk), merah = alpa (tidak ada kabar), putih = hadir (tepat waktu maupun terlambat).
+ISI_KUNING = PatternFill(fill_type="solid", start_color="FFFF00", end_color="FFFF00")
+ISI_MERAH = PatternFill(fill_type="solid", start_color="FF0000", end_color="FF0000")
+ISI_PUTIH = PatternFill(fill_type="solid", start_color="FFFFFF", end_color="FFFFFF")
+
+
+def _warnai_baris(ws, r, isi):
+    for col in "BCDEFG":
+        ws[f"{col}{r}"].fill = copy(isi)
+
+
 def _isi_sheet_peserta(ws, tpl, peserta, hari, pulang, izin, cuti, awal, akhir, pulang_awal=None):
     """Isi satu sheet memakai gaya dari sheet 'Template' (kolom B..G): identitas (nama, unit kerja, no. rekening) + tabel, tanpa tanda tangan.
     hari = {tanggal_iso: jam_masuk}, pulang = {tanggal_iso: (jam_pulang, uang_makan)},
@@ -1594,18 +1605,25 @@ def _isi_sheet_peserta(ws, tpl, peserta, hari, pulang, izin, cuti, awal, akhir, 
             else:
                 ws[f"F{r}"].value = "-"
             ws[f"G{r}"].value = uang
+            _warnai_baris(ws, r, ISI_KUNING if iso in izin else ISI_PUTIH)   # izin sebentar = kuning; hadir (tepat waktu/terlambat) = putih
         else:                                             # satu baris blok: izin (tidak datang) / cuti (data lama) / tidak hadir / libur
             baris(9, r, nilai_ganti=False)
             ws[f"B{r}"].value = tanggal_dt
+            warna = None                                      # None = pakai gaya template (libur / cuti lama)
             if iso in cuti:
                 teks = f"Cuti: {cuti[iso]}"
             elif iso in izin and tgl.weekday() < 5:           # izin tanpa absen masuk = tidak datang: satu baris penuh seperti cuti
                 teks = f"Izin: {izin[iso]}"
+                warna = ISI_KUNING                            # izin tidak masuk = kuning
             else:
                 if tgl.weekday() >= 5:
                     teks = "Libur "
                 else:
                     teks = f"Libur: {nama_libur(tgl)}" if nama_libur(tgl) else "Tidak hadir"
+                    if not nama_libur(tgl):
+                        warna = ISI_MERAH                     # alpa (tidak ada kabar) = merah
+            if warna is not None:
+                _warnai_baris(ws, r, warna)
             if teks.startswith(("Cuti", "Izin: ")):
                 ws[f"C{r}"].alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
                 ws[f"B{r}"].alignment = Alignment(horizontal="center", vertical="center")
