@@ -7395,6 +7395,16 @@ def _kosong_jadi_garis(v):
     return str(v).strip()
 
 
+def format_no_rek(v):
+    """No. rekening 16 digit ditulis 130-210-000567317-9 (3-3-9-1); yang sudah bertanda strip atau panjangnya lain dibiarkan apa adanya."""
+    if v is None or (isinstance(v, float) and pd.isna(v)):
+        return v
+    digit = re.sub(r"\D", "", str(v))
+    if len(digit) == 16:
+        return f"{digit[:3]}-{digit[3:6]}-{digit[6:15]}-{digit[15]}"
+    return v
+
+
 def _daftar_peserta_aktif(eng, label):
     """Tabel profil semua peserta terdaftar (kotak Peserta Aktif di Beranda admin). Yang belum diisi tampil sebagai '-'."""
     try:
@@ -7410,6 +7420,7 @@ def _daftar_peserta_aktif(eng, label):
         "jurusan": "Jurusan", "kelas_semester": "Kelas/Semester", "mulai_pkl": "Mulai PKL", "selesai_pkl": "Selesai PKL",
     })
     urut = ["Nama", "Divisi", "Gedung", "No Rek", "Universitas/Sekolah", "Jurusan", "Kelas/Semester", "Mulai PKL", "Selesai PKL"]
+    d["No Rek"] = d["No Rek"].map(format_no_rek)
     d = d[urut].apply(lambda kol: kol.map(_kosong_jadi_garis))
     st.markdown(f"**{esc(label)} ({len(d)})**")
     if d.empty:
