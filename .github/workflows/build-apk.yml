@@ -16,7 +16,7 @@ jobs:
         with:
           gradle-version: "8.7"
       - run: gradle -p android assembleRelease --no-daemon
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: PresensiPKL-apk
           path: android/app/build/outputs/apk/release/Presensi-PKL.apk
