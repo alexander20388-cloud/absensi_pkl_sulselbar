@@ -11,6 +11,10 @@ openpyxl==3.1.5
 pillow==13.0.0
 requests==2.34.2
 
+# Tanggal merah otomatis untuk tahun yang belum ada di daftar SKB
+holidays==0.111
+holidays==0.111
+
 # Database
 SQLAlchemy==2.1.6
 psycopg2-binary==2.9.13
