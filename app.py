@@ -47,6 +47,7 @@ from urllib.parse import quote
 
 import math
 import openpyxl
+import holidays
 import requests
 import streamlit.components.v1 as components
 from openpyxl.styles import Alignment, PatternFill
@@ -175,7 +176,35 @@ CUTI_BERSAMA = {
     "2027-03-25": "Cuti Bersama Wafat Yesus Kristus", "2027-05-18": "Cuti Bersama Iduladha",
     "2027-05-19": "Cuti Bersama Waisak", "2027-12-24": "Cuti Bersama Natal",
 }
-HARI_LIBUR_KHUSUS = {**LIBUR_NASIONAL, **(CUTI_BERSAMA if IKUT_CUTI_BERSAMA else {})}
+class _LiburOtomatis(dict):
+    """Daftar libur SKB di atas, ditambah tanggal merah otomatis (pustaka `holidays`) untuk tahun yang belum ada daftarnya.
+
+    Nama berakhiran "(perkiraan)" bisa meleset dari ketetapan pemerintah. Cuti bersama tidak bisa diperkirakan.
+    Begitu daftar SKB suatu tahun ditulis di LIBUR_NASIONAL, daftar itu yang dipakai."""
+
+    def __init__(self, resmi):
+        super().__init__(resmi)
+        # Daftar dianggap lengkap bila memuat 17 Agustus (libur mendadak saja tidak mematikan mode otomatis).
+        self._tahun_siap = {t[:4] for t in LIBUR_NASIONAL if t.endswith("-08-17")}
+
+    def _siapkan(self, tanggal):
+        tahun = str(tanggal)[:4]
+        if tahun in self._tahun_siap or not tahun.isdigit() or int(tahun) < 2026:
+            return
+        for tgl, nama in holidays.country_holidays("ID", years=int(tahun), language="id").items():
+            self.setdefault(tgl.isoformat(), nama)
+        self._tahun_siap.add(tahun)
+
+    def get(self, tanggal, default=None):
+        self._siapkan(tanggal)
+        return super().get(tanggal, default)
+
+    def __contains__(self, tanggal):
+        self._siapkan(tanggal)
+        return super().__contains__(tanggal)
+
+
+HARI_LIBUR_KHUSUS = _LiburOtomatis({**LIBUR_NASIONAL, **(CUTI_BERSAMA if IKUT_CUTI_BERSAMA else {})})
 # Masuk sampai jam ini = tidak terlambat; setelahnya (sampai JAM_MASUK_TUTUP) = terlambat, tetap bisa absen pulang & dapat uang makan.
 BATAS_TEPAT_WAKTU = dtime(8, 0)
 KET_TEPAT_WAKTU, KET_TERLAMBAT = "Tidak terlambat", "Terlambat"      # tulisan di aplikasi & kolom Keterangan Excel
@@ -2355,7 +2384,7 @@ html, body { height: auto !important; min-height: 100%; overflow-x: hidden; over
 
 /* ---------- bingkai wajah di layar kamera (sama dengan area yang dicek server) ---------- */
 .st-key-pagebody [data-testid="stCameraInputWebcamStyledBox"] { position: relative; }
-/* pratinjau kamera dicerminkan seperti kamera depan HP. Hanya tampilan: foto yang dikirim ke server tetap tidak dibalik. */
+/* pratinjau kamera dicerminkan seperti kamera depan HP. Hanya tampilan: foto yang disimpan dibalik di server (cerminkan_foto). */
 .st-key-pagebody [data-testid="stCameraInputWebcamStyledBox"] video { transform: scaleX(-1); }
 .st-key-pagebody [data-testid="stCameraInput"] img { transform: scaleX(-1); }
 .st-key-pagebody [data-testid="stCameraInput"] img { transform: scaleX(-1); }
@@ -3075,8 +3104,20 @@ def _form_absen(eng, nama, peserta, jenis, now, sh):
             return
 
         lat, lon = coords["latitude"], coords["longitude"]
-        hasil = proses_absen(eng, nama, peserta, jenis, foto.getvalue(), lat, lon, coords.get("accuracy"), alasan=alasan_pulang)
+        hasil = proses_absen(eng, nama, peserta, jenis, cerminkan_foto(foto.getvalue()), lat, lon, coords.get("accuracy"), alasan=alasan_pulang)
         _tampilkan_hasil(hasil)
+
+
+def cerminkan_foto(data: bytes) -> bytes:
+    """Balik foto kamera kiri-kanan supaya sama dengan pratinjau di layar (yang dicerminkan lewat CSS).
+    Dilakukan sebelum tulisan tanggal/alamat dicetak, jadi tulisannya tidak ikut terbalik."""
+    try:
+        img = ImageOps.mirror(ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB"))
+    except Exception:
+        return data                      # bukan gambar: biarkan pemeriksaan berikutnya yang menolak
+    out = io.BytesIO()
+    img.save(out, format="JPEG", quality=95)
+    return out.getvalue()
 
 
 def _form_tidak_hadir(eng, nama, now, jenis, peserta=None, sh=None):
@@ -3113,7 +3154,7 @@ def _form_tidak_hadir(eng, nama, now, jenis, peserta=None, sh=None):
             st.error("Foto belum diambil. Izin wajib disertai foto.")
             return
         _tampilkan_hasil(proses_tidak_hadir(
-            eng, nama, jenis, tgl, alasan, kategori=kategori, foto_bytes=foto.getvalue(),
+            eng, nama, jenis, tgl, alasan, kategori=kategori, foto_bytes=cerminkan_foto(foto.getvalue()),
             lat=(coords or {}).get("latitude"), lon=(coords or {}).get("longitude"), akurasi=(coords or {}).get("accuracy"),
             gedung=(peserta or {}).get("gedung")))
 
@@ -4222,7 +4263,7 @@ div:has(> [role="dialog"] .pop-foto), [role="dialog"]:has(.pop-foto) { width: cl
 </style>
 """
 
-HARI_LIBUR_KHUSUS_NOTE = "Libur nasional dan cuti bersama (daftar LIBUR_NASIONAL dan CUTI_BERSAMA di app.py) tidak dihitung sebagai hari kerja."
+HARI_LIBUR_KHUSUS_NOTE = "Libur nasional dan cuti bersama (daftar SKB di app.py, atau otomatis untuk tahun tanpa daftar) tidak dihitung sebagai hari kerja."
 MIME_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
