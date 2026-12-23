@@ -13,7 +13,6 @@ requests==2.34.2
 
 # Tanggal merah otomatis untuk tahun yang belum ada di daftar SKB
 holidays==0.111
-holidays==0.111
 
 # Database
 SQLAlchemy==2.1.6
