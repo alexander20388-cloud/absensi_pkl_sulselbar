@@ -272,6 +272,6 @@ def test_pulang_langsung_terbuka_setelah_masuk_tanpa_menunggu_jam(siap):
     assert hasil["level"] == "success"
 
 
-def test_divisi_uppk_gedung_a():
-    assert A.DIVISI_GEDUNG["Divisi UPPK"] == "A"
+def test_divisi_uppk_gedung_b():
+    assert A.DIVISI_GEDUNG["Divisi UPPK"] == "B"
     assert A._divisi_dari_teks("UPPK") == "Divisi UPPK"
