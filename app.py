@@ -109,7 +109,7 @@ DIVISI_GEDUNG = {
     "Divisi Digitalisasi dan Layanan": "A",
     "Divisi Umum": "DUM",
     "Divisi Umum (A)": "A",
-    "Divisi Dana Pensiun Lembaga Keuangan (DPLK)": "A",
+    "Divisi UPPK": "A",
     # Gedung B
     "Divisi Kepatuhan": "B",
     "Divisi Dana dan Jasa": "B",
@@ -117,7 +117,7 @@ DIVISI_GEDUNG = {
     "Divisi Manajemen Risiko": "B",
     "Divisi SKAI": "B",
     "Divisi DCS (DEKOM)": "B",
-    "Divisi UPPK": "B",
+    "Divisi Dana Pensiun Lembaga Keuangan (DPLK)": "B",
 }
 
 # Jendela waktu absen (WITA). Di luar jam ini absen ditolak. Izin bisa kapan saja.
@@ -480,11 +480,11 @@ def _migrasi(eng):
                 with eng.begin() as c:
                     c.execute(text(f"ALTER TABLE {tabel} ADD COLUMN {kolom} {tipe}"))
     # Gedung tersimpan per peserta saat didaftarkan, jadi mengubah DIVISI_GEDUNG/GEDUNG_COORD tidak otomatis mengubah peserta
-    # lama. Untuk divisi dengan lokasi khusus (bukan A/B, mis. Divisi Umum -> "DUM") dan divisi yang pindah gedung (UPPK)
+    # lama. Untuk divisi dengan lokasi khusus (bukan A/B, mis. Divisi Umum -> "DUM") dan divisi yang gedungnya pernah dipindah (DPLK, UPPK)
     # selaraskan gedung peserta yang sudah ada.
     with eng.begin() as c:
         for divisi, g in DIVISI_GEDUNG.items():
-            if g not in ("A", "B") or divisi == "Divisi UPPK":
+            if g not in ("A", "B") or divisi in ("Divisi Dana Pensiun Lembaga Keuangan (DPLK)", "Divisi UPPK"):
                 c.execute(text("UPDATE peserta SET gedung = :g WHERE divisi = :d AND gedung <> :g"), {"g": g, "d": divisi})
     with eng.begin() as c:    # isi peserta_id untuk riwayat lama (hanya yang namanya masih terdaftar)
         c.execute(text(
