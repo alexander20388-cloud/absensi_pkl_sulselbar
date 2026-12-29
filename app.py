@@ -502,7 +502,7 @@ def _migrasi(eng):
 # Naikkan angka ini SETIAP kali skema database berubah (tabel/kolom/indeks baru di metadata atau di _migrasi). Selama angka di database
 # sama dengan angka ini, get_engine melewati _migrasi (puluhan kueri + UPDATE ke seluruh tabel absensi) sehingga aplikasi yang baru
 # hidup/restart langsung siap melayani. Tanpa menaikkan angka, perubahan skema TIDAK akan diterapkan ke database yang sudah ada.
-VERSI_SKEMA_DB = 12
+VERSI_SKEMA_DB = 13
 
 
 def _versi_skema_tercatat(eng):
