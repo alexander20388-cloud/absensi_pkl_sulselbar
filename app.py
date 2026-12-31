@@ -1741,6 +1741,128 @@ def excel_template_bytes(eng, df_bulan, tahun, bulan, daftar_nama):
     return buf.getvalue()
 
 
+# ------------------------------------------------------------------
+# REKAP PEMBAYARAN UANG MAKAN (khusus DHC): semua peserta dalam satu tabel + tanda tangan
+# ------------------------------------------------------------------
+TTD_DHC = {
+    "judul": ("Divisi Human Capital", "Departemen Pengembangan & Pelatihan"),
+    "nama": "Multasanti Rahim",
+    "jabatan": "Pemimpin",
+}
+# Urutan unit kerja di rekap. Unit di luar daftar ini diletakkan paling bawah.
+URUTAN_UNIT_DHC = ["DHC", "DCS", "DCS (DEKOM)", "DIB", "DDL", "DKK", "DRK", "SIMO", "DKA", "DTR", "DTI", "SKK", "DSY",
+                   "SKMR", "SKAI", "DUM", "DJS", "UPPK", "DPLK"]
+
+
+def singkatan_unit(divisi):
+    """Nama divisi lengkap -> singkatan untuk kolom Unit Kerja."""
+    if divisi == "Divisi Umum (A)":
+        return "DUM"
+    if divisi == "Divisi Dana Pensiun Lembaga Keuangan (DPLK)":
+        return "DPLK"
+    for singkat, lengkap in SINGKATAN_DIVISI.items():
+        if lengkap == divisi:
+            return singkat
+    return (divisi or "-").replace("Divisi ", "")
+
+
+def excel_rekap_dhc_bytes(eng, daftar_periode):
+    """Excel rekap uang makan sesuai template DHC. daftar_periode = [(tahun, bulan), ...].
+    Peserta yang dibayar pada lebih dari satu bulan mendapat satu baris Hari/Jumlah per bulan (urut dari bulan terlama);
+    No, Unit Kerja, Nama, dan Nomor Rekening digabung. Peserta tanpa uang makan tidak dicantumkan."""
+    from openpyxl.styles import Border, Font, Side
+
+    bayar = {}                                                   # nama -> [(hari, jumlah), ...]
+    for tahun, bulan in sorted(daftar_periode):
+        df = get_absensi_bulan(eng, tahun, bulan)
+        if df.empty:
+            continue
+        ok = df[(df["status"] == "berhasil") & (df["jenis"] == "pulang") & (df["uang_makan"] > 0)]
+        for nama, g in ok.groupby("nama"):
+            bayar.setdefault(nama, []).append((int(g["tanggal"].nunique()), int(g["uang_makan"].sum())))
+
+    peta = _peta_peserta(eng)
+
+    def unit(nama):
+        return singkatan_unit((peta.get(nama) or {}).get("divisi"))
+
+    def urut(nama):
+        u = unit(nama)
+        return (URUTAN_UNIT_DHC.index(u) if u in URUTAN_UNIT_DHC else len(URUTAN_UNIT_DHC), u, nama.lower())
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Rekap Uang Makan"
+    for kol, lebar in zip("ABCDEF", (6.7, 9.7, 35, 24.7, 7, 17)):
+        ws.column_dimensions[kol].width = lebar
+
+    tipis = Side(style="thin")
+    kotak = Border(left=tipis, right=tipis, top=tipis, bottom=tipis)
+    hijau = PatternFill(fill_type="solid", start_color="C6E0B4", end_color="C6E0B4")
+    tengah = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    kiri = Alignment(horizontal="left", vertical="center", wrap_text=True)
+    rupiah = '_-"Rp"* #,##0_-;-"Rp"* #,##0_-;_-"Rp"* "-"_-;_-@_-'
+    biasa, tebal = Font(name="Calibri", size=11), Font(name="Calibri", size=11, bold=True)
+
+    ws.append(["No.", "Unit\nKerja", "Nama Lengkap", "Nomor Rekening", "Hari", "Jumlah Yang\nDiterima"])
+    ws.row_dimensions[1].height = 33
+    for c in ws[1]:
+        c.font, c.fill, c.alignment, c.border = Font(name="Calibri", size=12, bold=True), hijau, tengah, kotak
+
+    r, total = 2, 0
+    for no, nama in enumerate(sorted(bayar, key=urut), start=1):
+        baris = bayar[nama]
+        akhir = r + len(baris) - 1
+        rek = re.sub(r"\D", "", (peta.get(nama) or {}).get("no_rekening") or "") or "-"
+        for i, (hari, jumlah) in enumerate(baris):
+            rr = r + i
+            ws.row_dimensions[rr].height = 22 if len(baris) == 1 else 16
+            for kol in range(1, 7):
+                c = ws.cell(rr, kol)
+                c.font, c.alignment, c.border = biasa, tengah, kotak
+            ws.cell(rr, 5, hari)
+            ws.cell(rr, 6, jumlah).number_format = rupiah
+            total += jumlah
+        for kol, nilai in enumerate((no, unit(nama), nama.upper(), rek), start=1):
+            c = ws.cell(r, kol, nilai)
+            if kol > 1:
+                c.data_type = "s"                               # teks isian tidak pernah dianggap rumus
+            if kol == 3:
+                c.alignment = kiri
+            if akhir > r:
+                ws.merge_cells(start_row=r, start_column=kol, end_row=akhir, end_column=kol)
+        r = akhir + 1
+
+    ws.row_dimensions[r].height = 26
+    for kol in range(1, 7):
+        c = ws.cell(r, kol)
+        c.font, c.fill, c.alignment, c.border = tebal, hijau, tengah, kotak
+    ws.cell(r, 1, "TOTAL")
+    ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=5)
+    ws.cell(r, 6, total).number_format = rupiah                 # angka langsung, agar tampil juga di pratinjau HP
+
+    awal_ttd = r + 3
+    garis_bawah = Font(name="Calibri", size=11, bold=True, underline="single")
+    for geser, teks, font in ((0, "Mengetahui", biasa), (1, TTD_DHC["judul"][0], tebal), (2, TTD_DHC["judul"][1], tebal),
+                              (7, TTD_DHC["nama"], garis_bawah), (8, TTD_DHC["jabatan"], biasa)):
+        c = ws.cell(awal_ttd + geser, 4, teks)
+        c.font, c.alignment = font, Alignment(horizontal="center", vertical="center")
+        ws.merge_cells(start_row=awal_ttd + geser, start_column=4, end_row=awal_ttd + geser, end_column=6)
+
+    ws.print_title_rows = "1:1"
+    ws.print_area = f"A1:F{awal_ttd + 8}"
+    ws.page_setup.paperSize = 9
+    ws.page_setup.orientation = "portrait"
+    ws.page_margins.left = ws.page_margins.right = 0.4
+    ws.print_options.horizontalCentered = True
+    ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
 # ---------- keterangan tulisan di dalam foto absen (tanggal-jam + alamat), seperti aplikasi kamera stempel waktu ----------
 BULAN_FOTO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 # Alamat yang dicetak di foto, per gedung (satu baris per elemen). Sesuaikan bila alamat Gedung B berbeda dari Gedung A.
@@ -4950,6 +5072,14 @@ def _isi_rekap(eng):
         st.warning("File **template_absen.xlsx** tidak ditemukan di folder aplikasi. Unggah file itu ke folder yang sama dengan app.py (GitHub), lalu muat ulang.")
     st.download_button("⬇️ Rekap ringkas (tabel)", data=lambda: excel_bytes(*_susun_rekap_detail(df)), width="stretch", mime=MIME_XLSX,
                        file_name=f"rekap_absensi_{tahun_i}_{bulan_i:02d}.xlsx", key="rk_dl_ringkas")
+    urutan = tahun_i * 12 + bulan_i - 1
+    pilihan = [((urutan - i) // 12, (urutan - i) % 12 + 1) for i in range(12)]
+    periode_dhc = st.multiselect("Bulan yang dibayarkan (Rekap DHC)", pilihan, default=[pilihan[0]],
+                                 format_func=lambda p: f"{BULAN_ID[p[1] - 1]} {p[0]}", key=f"rk_dhc_bulan_{tahun_i}_{bulan_i}",
+                                 help="Pilih lebih dari satu bulan bila ada pembayaran susulan: tiap bulan jadi baris Hari/Jumlah sendiri.")
+    st.download_button("⬇️ Download Rekap Uang Makan DHC", data=lambda: excel_rekap_dhc_bytes(eng, periode_dhc), width="stretch",
+                       type="primary", mime=MIME_XLSX, disabled=not periode_dhc,
+                       file_name=f"REKAP_UANG_MAKAN_DHC_{tahun_i}_{bulan_i:02d}.xlsx", key="rk_dl_dhc")
     st.caption("Excel per peserta ada di halaman detail (klik › pada barisnya).")
 
 
